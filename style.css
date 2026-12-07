@@ -63,6 +63,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .list button:hover{background:var(--bg2)}
 .list .nm{font-weight:700;font-size:1.05rem;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .list .sub{color:var(--muted);font-size:.9rem;display:block}
+.list .sub.blc{color:var(--blue-ink);font-weight:700}
 .list .acc{font-size:.9rem;display:flex;align-items:center;gap:4px;font-weight:700}
 .list .acc .ms{font-size:18px}
 .dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff}

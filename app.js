@@ -87,6 +87,7 @@ function passes(p) {
   if (!p.cats.some(c => !st.off.includes(c))) return false;
   if ($('#f-ver').checked && !isVerified(p)) return false;
   if ($('#f-full').checked && !p.feats.includes('wheelchair') && !['toilets', 'parking', 'changing', 'events'].includes(p.cats[0])) return false;
+  if (st.blc && !p.feats.includes('bluelight')) return false;
   if ($('#f-wc').checked && !p.feats.some(f => ['toilet', 'changing', 'radar'].includes(f))) return false;
   if ($('#f-free').checked && !p.feats.includes('free')) return false;
   const need = $('#f-feat').value;
@@ -124,11 +125,13 @@ function render() {
       <span class="nm">${esc(p.name)}</span>
       <span class="sub">${esc(c.label)} · ${fmtDist(p._d)}</span>
       ${p.start ? `<span class="sub">${esc(when(p))}</span>` : ''}
+      ${p.feats.includes('bluelight') ? '<span class="sub blc">Blue Light Card discount</span>' : ''}
       ${ac ? `<span class="acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</span>` : ''}
       </span><span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span></button></li>`;
   }).join('');
   if (!ctrl) {
-    if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
+    if (st.blc && !inView.length) say('No Blue Light Card places added in this area yet. When you know a place that takes the card, add it with the add-place button and tick “Blue Light Card discount”.');
+    else if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
     else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (me && inView[0] ? ` Nearest: ${inView[0].name}, ${fmtDist(inView[0]._d)} away.` : '') + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
@@ -330,7 +333,7 @@ async function nearMe(ll) {
     .filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= 15))
     .map(p => [p, ll.distanceTo([p.lat, p.lon])])
     .sort((a, b) => a[1] - b[1]).slice(0, 5);
-  if (!near.length) { map.setView(ll, 15); say('No accessible places found near you with these filters. Try turning some filters off.'); return; }
+  if (!near.length) { map.setView(ll, 15); if (st.blc) return; say('No accessible places found near you with these filters. Try turning some filters off.'); return; }
   map.fitBounds(L.latLngBounds([ll, ...near.map(([p]) => [p.lat, p.lon])]), { padding: [60, 60], maxZoom: 17 });
   if (map.getZoom() < 15) map.setView(ll, 15);
   if (document.body.dataset.sheet === 'peek') setSheet('half');
@@ -437,6 +440,8 @@ $('#f-ver').addEventListener('change', e => { st.ver = e.target.checked; save(st
 const setWc = on => { st.wc = on; save(st); $('#f-wc').checked = on; $('#wcchip').setAttribute('aria-pressed', on); render(); fetchArea(); };
 $('#f-wc').checked = !!st.wc; $('#wcchip').setAttribute('aria-pressed', !!st.wc);
 $('#f-wc').addEventListener('change', e => setWc(e.target.checked));
+$('#blcchip').setAttribute('aria-pressed', !!st.blc);
+$('#blcchip').addEventListener('click', () => { st.blc = !st.blc; save(st); $('#blcchip').setAttribute('aria-pressed', st.blc); render(); });
 $('#wcchip').addEventListener('click', () => setWc(!$('#f-wc').checked));
 for (const id of ['#f-ver', '#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
