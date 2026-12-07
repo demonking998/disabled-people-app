@@ -1,1 +1,1 @@
-[{"type":"node","id":913456312,"lat":56.977868,"lon":-4.378391,"tags":{"access":"yes","amenity":"parking","fee":"no"}},{"type":"way","id":627198606,"lat":56.981967,"lon":-4.359427,"tags":{"amenity":"parking","fee":"no"}}]
+[{"type":"node","id":913456312,"lat":56.977868,"lon":-4.378391,"tags":{"access":"yes","amenity":"parking","fee":"no","parking":"layby"}},{"type":"way","id":627198606,"lat":56.981967,"lon":-4.359427,"tags":{"amenity":"parking","fee":"no","parking":"surface"}}]

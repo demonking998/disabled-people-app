@@ -1,1 +1,1 @@
-[{"type":"way","id":293012149,"lat":55.630754,"lon":-2.087886,"tags":{"access":"yes","amenity":"parking","fee":"no"}},{"type":"way","id":344703668,"lat":55.629629,"lon":-2.087177,"tags":{"amenity":"parking","name":"The Old Dairy"}}]
+[{"type":"way","id":293012149,"lat":55.630754,"lon":-2.087886,"tags":{"access":"yes","amenity":"parking","fee":"no","parking":"surface"}},{"type":"way","id":344703668,"lat":55.629629,"lon":-2.087177,"tags":{"amenity":"parking","name":"The Old Dairy"}}]

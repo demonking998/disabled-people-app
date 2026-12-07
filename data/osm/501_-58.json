@@ -1,1 +1,1 @@
-[{"type":"way","id":50589919,"lat":50.127035,"lon":-5.70442,"tags":{"access":"yes","amenity":"parking","fee":"yes","name":"Cape Cornwall"}},{"type":"way","id":241177317,"lat":50.127133,"lon":-5.704477,"tags":{"amenity":"toilets","fee":"no"}}]
+[{"type":"way","id":50589919,"lat":50.127035,"lon":-5.70442,"tags":{"access":"yes","amenity":"parking","fee":"yes","name":"Cape Cornwall","parking":"surface"}},{"type":"way","id":241177317,"lat":50.127133,"lon":-5.704477,"tags":{"amenity":"toilets","fee":"no"}}]

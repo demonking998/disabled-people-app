@@ -1,1 +1,1 @@
-[{"type":"way","id":782759662,"lat":58.356689,"lon":-3.389763,"tags":{"access":"permissive","amenity":"parking","capacity":"6","fee":"no"}},{"type":"way","id":813628798,"lat":58.336481,"lon":-3.357342,"tags":{"amenity":"parking"}}]
+[{"type":"way","id":782759662,"lat":58.356689,"lon":-3.389763,"tags":{"access":"permissive","amenity":"parking","capacity":"6","fee":"no","parking":"surface"}},{"type":"way","id":813628798,"lat":58.336481,"lon":-3.357342,"tags":{"amenity":"parking","parking":"surface"}}]

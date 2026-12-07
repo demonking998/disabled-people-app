@@ -1,1 +1,1 @@
-[{"type":"node","id":9896371221,"lat":55.260503,"lon":-2.693204,"tags":{"amenity":"parking"}},{"type":"way","id":1000351544,"lat":55.231959,"lon":-2.61716,"tags":{"access":"customers","amenity":"parking","capacity":"25","fee":"no"}}]
+[{"type":"node","id":9896371221,"lat":55.260503,"lon":-2.693204,"tags":{"amenity":"parking","parking":"layby"}},{"type":"way","id":1000351544,"lat":55.231959,"lon":-2.61716,"tags":{"access":"customers","amenity":"parking","capacity":"25","fee":"no","parking":"surface"}}]

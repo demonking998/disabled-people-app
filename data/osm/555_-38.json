@@ -1,1 +1,1 @@
-[{"type":"way","id":573287702,"lat":55.594489,"lon":-3.788997,"tags":{"amenity":"parking"}},{"type":"way","id":1133068491,"lat":55.596454,"lon":-3.781426,"tags":{"amenity":"parking"}}]
+[{"type":"way","id":573287702,"lat":55.594489,"lon":-3.788997,"tags":{"amenity":"parking"}},{"type":"way","id":1133068491,"lat":55.596454,"lon":-3.781426,"tags":{"amenity":"parking","parking":"surface"}}]

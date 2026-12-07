@@ -1,1 +1,1 @@
-[{"type":"way","id":1103924265,"lat":57.307863,"lon":-3.269588,"tags":{"amenity":"parking","name":"Alanreid Car Park"}},{"type":"way","id":1373336899,"lat":57.383404,"lon":-3.22201,"tags":{"amenity":"parking"}}]
+[{"type":"way","id":1103924265,"lat":57.307863,"lon":-3.269588,"tags":{"amenity":"parking","name":"Alanreid Car Park"}},{"type":"way","id":1373336899,"lat":57.383404,"lon":-3.22201,"tags":{"amenity":"parking","parking":"street_side"}}]

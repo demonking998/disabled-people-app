@@ -1,1 +1,1 @@
-[{"type":"way","id":350353085,"lat":56.726347,"lon":-6.225436,"tags":{"amenity":"parking","opening_hours":"dawn-dusk"}},{"type":"way","id":350353086,"lat":56.725646,"lon":-6.22491,"tags":{"amenity":"parking","opening_hours":"dawn-dusk"}}]
+[{"type":"way","id":350353085,"lat":56.726347,"lon":-6.225436,"tags":{"amenity":"parking","opening_hours":"dawn-dusk","parking":"surface"}},{"type":"way","id":350353086,"lat":56.725646,"lon":-6.22491,"tags":{"amenity":"parking","opening_hours":"dawn-dusk","parking":"street_side"}}]

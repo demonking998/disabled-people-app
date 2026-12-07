@@ -15,7 +15,7 @@ import json, math, os, re, sys, datetime
 import osmium
 
 KEEP = re.compile(r'^(name|amenity|tourism|leisure|shop|craft|healthcare|natural|railway|public_transport|aeroway|office|'
-                  r'wheelchair|toilets:wheelchair|.*changing_place.*|centralkey|central_key|parking|parking_space|capacity|capacity:disabled|'
+                  r'wheelchair|toilets:wheelchair|.*changing_place.*|centralkey|central_key|radar_key_needed|disabled|changing_table:adult|parking|parking_space|capacity|capacity:disabled|'
                   r'fee|charge|access|hearing_loop|induction_loop|elevator|addr:(housenumber|street|city|town|postcode)|'
                   r'phone|contact:phone|website|contact:website|opening_hours|'
                   r'(wheelchair|toilets:wheelchair|deaf|blind):description)$')
@@ -35,7 +35,9 @@ def wanted(t):
         return True
     if a == 'toilets' and t.get('access') not in ('private', 'no', 'customers'):
         return True
-    if t.get('centralkey') == 'radar':
+    if t.get('centralkey', '').lower() in ('nks', 'radar') or t.get('radar_key_needed') == 'yes':
+        return True
+    if t.get('changing_table:adult') in OK:
         return True
     return any('changing_place' in k and v in OK for k, v in t.items())
 

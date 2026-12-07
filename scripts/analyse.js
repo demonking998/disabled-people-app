@@ -54,7 +54,7 @@ for (const key of index.tiles) {
     if (t.amenity === 'toilets') {
       const T = r.toilets; T.total++;
       if (p.cats.includes('toilets')) T.accessible++; else if (t.wheelchair === 'no') T.notAccessible++; else T.unknown++;
-      if (t.centralkey === 'radar') T.radar++;
+      if (p.feats.includes('radar')) T.radar++;
       if (p.cats.includes('changing')) T.changing++;
       if (t.fee === 'no') T.free++; else if (t.fee === 'yes') T.paid++; else T.feeUnknown++;
     }

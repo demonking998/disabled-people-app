@@ -1,1 +1,1 @@
-[{"type":"node","id":12148496061,"lat":57.935471,"lon":-4.804638,"tags":{"access":"yes","amenity":"parking","fee":"no"}},{"type":"way","id":610744764,"lat":57.915375,"lon":-4.825481,"tags":{"amenity":"parking","name":"walkers car park"}}]
+[{"type":"node","id":12148496061,"lat":57.935471,"lon":-4.804638,"tags":{"access":"yes","amenity":"parking","fee":"no","parking":"surface"}},{"type":"way","id":610744764,"lat":57.915375,"lon":-4.825481,"tags":{"amenity":"parking","name":"walkers car park"}}]

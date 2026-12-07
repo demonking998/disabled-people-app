@@ -1,1 +1,1 @@
-[{"type":"node","id":434576476,"lat":51.39685,"lon":-3.502229,"tags":{"amenity":"toilets"}},{"type":"way","id":422119867,"lat":51.396721,"lon":-3.50073,"tags":{"access":"yes","amenity":"parking","capacity":"40","fee":"no","name":"Llantwit Beach Car Park"}}]
+[{"type":"node","id":434576476,"lat":51.39685,"lon":-3.502229,"tags":{"amenity":"toilets"}},{"type":"way","id":422119867,"lat":51.396721,"lon":-3.50073,"tags":{"access":"yes","amenity":"parking","capacity":"40","fee":"no","name":"Llantwit Beach Car Park","parking":"surface"}}]

@@ -1,1 +1,1 @@
-[{"type":"way","id":428432967,"lat":55.306708,"lon":-2.001295,"tags":{"access":"customers","amenity":"parking","fee":"no"}},{"type":"way","id":428437401,"lat":55.317122,"lon":-2.080382,"tags":{"amenity":"parking"}}]
+[{"type":"way","id":428432967,"lat":55.306708,"lon":-2.001295,"tags":{"access":"customers","amenity":"parking","fee":"no","parking":"surface"}},{"type":"way","id":428437401,"lat":55.317122,"lon":-2.080382,"tags":{"amenity":"parking"}}]

@@ -1,1 +1,1 @@
-[{"type":"node","id":6609222286,"lat":60.149846,"lon":-1.045852,"tags":{"amenity":"toilets"}},{"type":"way","id":152616475,"lat":60.150825,"lon":-1.078925,"tags":{"amenity":"parking"}},{"type":"way","id":183320720,"lat":60.149088,"lon":-1.05582,"tags":{"amenity":"parking"}}]
+[{"type":"node","id":6609222286,"lat":60.149846,"lon":-1.045852,"tags":{"amenity":"toilets"}},{"type":"way","id":152616475,"lat":60.150825,"lon":-1.078925,"tags":{"amenity":"parking"}},{"type":"way","id":183320720,"lat":60.149088,"lon":-1.05582,"tags":{"amenity":"parking","parking":"surface"}}]

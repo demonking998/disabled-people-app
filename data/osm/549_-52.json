@@ -1,1 +1,1 @@
-[{"type":"way","id":1193447497,"lat":54.924358,"lon":-5.125645,"tags":{"access":"customers","amenity":"parking"}},{"type":"way","id":1194510338,"lat":54.935581,"lon":-5.111229,"tags":{"amenity":"parking","name":"Parking - Tor Craigoch / Agnew Monument"}}]
+[{"type":"way","id":1193447497,"lat":54.924358,"lon":-5.125645,"tags":{"access":"customers","amenity":"parking","parking":"surface"}},{"type":"way","id":1194510338,"lat":54.935581,"lon":-5.111229,"tags":{"amenity":"parking","name":"Parking - Tor Craigoch / Agnew Monument","parking":"surface"}}]

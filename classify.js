@@ -64,10 +64,14 @@ const LEIS = {
   fun2: ['pitch', 'track', 'golf_course', 'marina', 'horse_riding', 'sports_hall']
 };
 
+// UK RADAR / National Key Scheme toilets: centralkey=nks (or radar), or radar_key_needed=yes.
+const isRadar = t => /^(nks|radar)$/i.test(t.centralkey || '') || t.radar_key_needed === 'yes';
+
 function classify(t) {
   const v = new Set(), a = t.amenity, wc = okv(t.wheelchair);
-  const changing = Object.keys(t).some(k => /changing_place/.test(k) && yes(t[k]));
-  const toilet = (a === 'toilets' && wc) || yes(t['toilets:wheelchair']) || changing;
+  const changing = Object.keys(t).some(k => /changing_place/.test(k) && yes(t[k])) || yes(t['changing_table:adult']);
+  const radar = isRadar(t);
+  const toilet = (a === 'toilets' && (wc || yes(t.disabled) || radar)) || yes(t['toilets:wheelchair']) || changing;
   const cap = t['capacity:disabled'];
   const parking = (a === 'parking_space' && t.parking_space === 'disabled') || (a === 'parking' && cap && !/^(no|0)$/.test(cap));
   if (/shopmobility/i.test(t.name || '')) v.add('services');
@@ -99,13 +103,13 @@ function osmFeatures(t, cats) {
   if (yes(t.wheelchair)) f.push('wheelchair'); else if (t.wheelchair === 'limited') f.push('partial');
   if (cats.includes('toilets')) f.push('toilet');
   if (cats.includes('changing')) f.push('changing');
-  if (t.centralkey === 'radar') f.push('radar');
+  if (isRadar(t)) f.push('radar');
   if (cats.includes('parking')) f.push('parking');
   if (yes(t.hearing_loop) || yes(t.induction_loop)) f.push('loop');
   if (yes(t.elevator)) f.push('lift');
   if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
   if (cats.includes('publictoilets') || cats.includes('carparks')) {
-    if (t.wheelchair === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
+    if (t.wheelchair === 'no' || t['toilets:wheelchair'] === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
   }
   return f;
 }

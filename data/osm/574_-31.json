@@ -1,1 +1,1 @@
-[{"type":"way","id":1361544533,"lat":57.424973,"lon":-3.093002,"tags":{"access":"yes","amenity":"parking","capacity":"4","fee":"no","name":"Auchendoun Castle"}},{"type":"way","id":1479048520,"lat":57.496895,"lon":-3.012468,"tags":{"amenity":"parking"}}]
+[{"type":"way","id":1361544533,"lat":57.424973,"lon":-3.093002,"tags":{"access":"yes","amenity":"parking","capacity":"4","fee":"no","name":"Auchendoun Castle","parking":"surface"}},{"type":"way","id":1479048520,"lat":57.496895,"lon":-3.012468,"tags":{"amenity":"parking"}}]
