@@ -126,6 +126,7 @@ function fromOsm(e) {
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
     notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
+    checked: t['check_date:wheelchair'] || t.check_date || t['survey:date'] || '',
     mz: t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
     spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
     fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
@@ -133,6 +134,10 @@ function fromOsm(e) {
 }
 
 
-return { CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
+// A place counts as verified when its access for disabled people is actually recorded.
+const VERIFIED = ['wheelchair', 'partial', 'toilet', 'changing', 'radar', 'parking'];
+const isVerified = p => p.src !== 'osm' || p.feats.some(f => VERIFIED.includes(f));
+
+return { VERIFIED, isVerified, CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
 })();
 if (typeof module !== 'undefined') module.exports = AccessData;

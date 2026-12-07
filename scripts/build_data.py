@@ -17,7 +17,7 @@ import osmium
 KEEP = re.compile(r'^(name|amenity|tourism|leisure|shop|craft|healthcare|natural|railway|public_transport|aeroway|office|'
                   r'wheelchair|toilets:wheelchair|.*changing_place.*|centralkey|central_key|radar_key_needed|disabled|changing_table:adult|parking|parking_space|capacity|capacity:disabled|'
                   r'fee|charge|access|hearing_loop|induction_loop|elevator|addr:(housenumber|street|city|town|postcode)|'
-                  r'phone|contact:phone|website|contact:website|opening_hours|'
+                  r'phone|contact:phone|check_date|check_date:wheelchair|survey:date|website|contact:website|opening_hours|'
                   r'(wheelchair|toilets:wheelchair|deaf|blind):description)$')
 SKIP_WC = ('highway', 'barrier', 'entrance', 'kerb', 'door', 'building:part')
 OK = {'yes', 'designated'}

@@ -1,6 +1,6 @@
 'use strict';
 {
-const { CATS, CAT, FEATS, FEAT, yes, okv, fromOsm } = AccessData;
+const { CATS, CAT, FEATS, FEAT, yes, okv, fromOsm, isVerified } = AccessData;
 // ---------- Configuration ----------
 const UK_BOUNDS = L.latLngBounds([49.7, -8.9], [61.0, 2.1]);
 const START = { lat: 52.6, lon: -1.9, zoom: 6 };
@@ -84,6 +84,7 @@ function allPlaces() {
 }
 function passes(p) {
   if (!p.cats.some(c => !st.off.includes(c))) return false;
+  if ($('#f-ver').checked && !isVerified(p)) return false;
   if ($('#f-full').checked && !p.feats.includes('wheelchair') && !['toilets', 'parking', 'changing', 'events'].includes(p.cats[0])) return false;
   if ($('#f-free').checked && !p.feats.includes('free')) return false;
   const need = $('#f-feat').value;
@@ -110,7 +111,7 @@ function render() {
   const b = map.getBounds();
   const lq = $('#lq').value.trim().toLowerCase();
   const inView = shown.filter(p => b.contains([p.lat, p.lon]) && (!lq || p.name.toLowerCase().includes(lq)));
-  for (const p of allPlaces()) if (b.contains([p.lat, p.lon])) for (const c of p.cats) counts[c] = (counts[c] || 0) + 1;
+  for (const p of allPlaces()) if (b.contains([p.lat, p.lon]) && (!$('#f-ver').checked || isVerified(p))) for (const c of p.cats) counts[c] = (counts[c] || 0) + 1;
   renderChips(counts);
   const o = L.latLng(origin());
   inView.forEach(p => { p._d = o.distanceTo([p.lat, p.lon]); });
@@ -126,7 +127,7 @@ function render() {
   }).join('');
   if (!ctrl) {
     if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
-    else say(`${inView.length} place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
+    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
 function renderChips(counts = {}) {
@@ -157,7 +158,7 @@ function select(p) {
        <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
     : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
        <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
-  const src = p.src === 'osm' ? 'From OpenStreetMap' + (dataDate ? ', data of ' + dataDate : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
+  const src = p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${esc(p.name)}</h2><p class="pc-cat">${esc(cats)} · ${dist}</p>
@@ -411,7 +412,9 @@ $('#textsize').addEventListener('click', () => {
 });
 $('#lq').addEventListener('input', () => render());
 $('#f-feat').innerHTML = '<option value="">Any</option>' + FEATS.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
-for (const id of ['#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
+$('#f-ver').checked = st.ver !== false;
+$('#f-ver').addEventListener('change', e => { st.ver = e.target.checked; save(st); });
+for (const id of ['#f-ver', '#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('[data-cat]');
   if (!b) return;
