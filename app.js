@@ -1,5 +1,6 @@
 'use strict';
 {
+const { CATS, CAT, FEATS, FEAT, yes, okv, fromOsm } = AccessData;
 // ---------- Configuration ----------
 const UK_BOUNDS = L.latLngBounds([49.7, -8.9], [61.0, 2.1]);
 const START = { lat: 52.6, lon: -1.9, zoom: 6 };
@@ -12,136 +13,15 @@ const OVERPASS = [
 ];
 const STORE = 'accessmap.v1';
 
-// Categories. Edit labels / colours / icons here (icons are Material Symbols names).
-const CATS = [
-  { id: 'toilets',  label: 'Accessible toilets',   icon: 'wc',              color: '#0b5cad' },
-  { id: 'publictoilets', label: 'Other public toilets', icon: 'wc',         color: '#5f6b7a' },
-  { id: 'changing', label: 'Changing Places',      icon: 'family_restroom', color: '#6a1b9a' },
-  { id: 'parking',  label: 'Blue Badge parking',   icon: 'local_parking',   color: '#1f4fa3' },
-  { id: 'carparks', label: 'Public car parks',     icon: 'local_parking',   color: '#3d4b5c' },
-  { id: 'events',   label: 'Events',               icon: 'event',           color: '#d81b60' },
-  { id: 'fun',      label: 'Entertainment',        icon: 'attractions',     color: '#b3155b' },
-  { id: 'parks',    label: 'Parks & outdoors',     icon: 'park',            color: '#2e7d32' },
-  { id: 'food',     label: 'Food & drink',         icon: 'restaurant',      color: '#b44a00' },
-  { id: 'shops',    label: 'Shops',                icon: 'shopping_bag',    color: '#6d4c41' },
-  { id: 'health',   label: 'Health',               icon: 'local_hospital',  color: '#c62828' },
-  { id: 'transport',label: 'Transport',            icon: 'train',           color: '#00695c' },
-  { id: 'stay',     label: 'Places to stay',       icon: 'bed',             color: '#4527a0' },
-  { id: 'services', label: 'Public services',      icon: 'account_balance', color: '#37474f' },
-  { id: 'other',    label: 'Other places',         icon: 'place',           color: '#546e7a' }
-];
-const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
-
-// Access features people can record for their own places.
-const FEATS = [
-  ['wheelchair', 'Wheelchair accessible'], ['partial', 'Partly wheelchair accessible'],
-  ['stepfree', 'Step-free entrance'], ['toilet', 'Accessible toilet'],
-  ['changing', 'Changing Places toilet'], ['radar', 'RADAR key toilet'],
-  ['parking', 'Blue Badge parking'], ['lift', 'Lift'], ['loop', 'Hearing loop'],
-  ['bsl', 'BSL / sign language'], ['dogs', 'Assistance dogs welcome'],
-  ['quiet', 'Quiet / sensory hours'], ['seating', 'Seating & rest areas'],
-  ['braille', 'Large print / Braille'], ['scooter', 'Mobility scooter hire'],
-  ['wide', 'Wide doors & aisles'], ['free', 'Free (no charge)'],
-  ['carer', 'Free carer / companion ticket'], ['cea', 'CEA Card accepted'],
-  ['accesscard', 'Access Card (Nimbus) accepted'], ['sunflower', 'Hidden Disabilities Sunflower'],
-  ['bluelight', 'Blue Light Card discount']
-];
-// Labels only shown for OpenStreetMap data (not offered in the form).
-const NOTES = { nowc: 'Not wheelchair accessible', unknown: 'Wheelchair access not recorded', paid: 'Charge applies' };
-const FEAT = { ...Object.fromEntries(FEATS), ...NOTES };
-
 // ---------- Helpers ----------
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = u => { try { const x = new URL(/^https?:\/\//i.test(u) ? u : 'https://' + u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch { return ''; } };
-const yes = v => v === 'yes' || v === 'designated';
-const okv = v => yes(v) || v === 'limited';
 const say = t => { $('#status').textContent = t; };
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
-
-// ---------- OSM classification ----------
-const A = {
-  fun: ['cinema', 'theatre', 'arts_centre', 'concert_hall', 'nightclub', 'events_venue', 'planetarium', 'casino'],
-  food: ['restaurant', 'cafe', 'pub', 'bar', 'fast_food', 'ice_cream', 'food_court', 'biergarten'],
-  health: ['hospital', 'clinic', 'doctors', 'dentist', 'pharmacy'],
-  transport: ['bus_station', 'ferry_terminal'],
-  services: ['library', 'townhall', 'post_office', 'bank', 'place_of_worship', 'community_centre', 'social_facility', 'police', 'courthouse', 'social_centre']
-};
-const T = {
-  fun: ['museum', 'gallery', 'zoo', 'aquarium', 'theme_park', 'attraction'],
-  parks: ['viewpoint', 'picnic_site'],
-  stay: ['hotel', 'guest_house', 'hostel', 'motel', 'apartment', 'camp_site', 'caravan_site', 'chalet']
-};
-const LEIS = {
-  fun: ['sports_centre', 'stadium', 'bowling_alley', 'water_park', 'swimming_pool', 'ice_rink', 'fitness_centre', 'miniature_golf', 'amusement_arcade', 'escape_game'],
-  parks: ['park', 'garden', 'nature_reserve', 'playground', 'beach_resort']
-};
-
-function classify(t) {
-  const v = new Set(), a = t.amenity, wc = okv(t.wheelchair);
-  const changing = Object.keys(t).some(k => /changing_place/.test(k) && yes(t[k]));
-  const toilet = (a === 'toilets' && wc) || yes(t['toilets:wheelchair']) || changing;
-  const cap = t['capacity:disabled'];
-  const parking = (a === 'parking_space' && t.parking_space === 'disabled') || (a === 'parking' && cap && !/^(no|0)$/.test(cap));
-  if (/shopmobility/i.test(t.name || '')) v.add('services');
-  const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '');
-  const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
-  if (wc && a !== 'toilets' && a !== 'parking' && !parking) {
-    for (const k in A) if (A[k].includes(a)) v.add(k);
-    for (const k in T) if (T[k].includes(t.tourism)) v.add(k);
-    for (const k in LEIS) if (LEIS[k].includes(t.leisure)) v.add(k);
-    if (t.healthcare) v.add('health');
-    if (t.shop || a === 'marketplace') v.add('shops');
-    if (t.natural === 'beach') v.add('parks');
-    if (['station', 'halt'].includes(t.railway) || t.public_transport === 'station' || t.aeroway === 'terminal') v.add('transport');
-    if (t.office === 'government') v.add('services');
-    if (!v.size && !toilet && t.name) v.add('other');
-  }
-  // The first category sets the map icon: a toilet block shows as a toilet, a venue as the venue.
-  const out = a === 'toilets' ? [] : [...v];
-  if (parking) out.unshift('parking');
-  if (changing) out.push('changing');
-  if (toilet) out.push('toilets');
-  if (publicToilet) out.push('publictoilets');
-  if (carpark) out.push('carparks');
-  return [...new Set(a === 'toilets' ? [...out, ...v] : out)];
-}
-
-function osmFeatures(t, cats) {
-  const f = [];
-  if (yes(t.wheelchair)) f.push('wheelchair'); else if (t.wheelchair === 'limited') f.push('partial');
-  if (cats.includes('toilets')) f.push('toilet');
-  if (cats.includes('changing')) f.push('changing');
-  if (t.centralkey === 'radar') f.push('radar');
-  if (cats.includes('parking')) f.push('parking');
-  if (yes(t.hearing_loop) || yes(t.induction_loop)) f.push('loop');
-  if (yes(t.elevator)) f.push('lift');
-  if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
-  if (cats.includes('publictoilets') || cats.includes('carparks')) {
-    if (t.wheelchair === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
-  }
-  return f;
-}
-
-function fromOsm(e) {
-  const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
-  if (lat == null) return null;
-  const cats = classify(t);
-  if (!cats.length) return null;
-  const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
-  return {
-    id: 'osm-' + e.type + '-' + e.id, src: 'osm', osmType: e.type, osmId: e.id, lat, lon, cats,
-    name: t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
-    feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
-    website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
-    notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
-    spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
-    fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
-  };
-}
 
 // ---------- State ----------
 const st = load();
@@ -153,19 +33,43 @@ let published = [];        // places from data/places.json
 let loadedBoxes = [], me = null, selected = null, adding = false, pendingPos = null, ctrl = null;
 
 // ---------- Map ----------
-const map = L.map('map', { minZoom: 5, maxBounds: UK_BOUNDS.pad(0.2), maxBoundsViscosity: 0.8, zoomControl: true })
+const map = L.map('map', { minZoom: 5, maxZoom: 20, maxBounds: UK_BOUNDS.pad(0.2), maxBoundsViscosity: 0.8, zoomControl: false })
   .setView([START.lat, START.lon], START.zoom);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
-const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45, disableClusteringAtZoom: 17 }).addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+// A clean, Google-Maps-like vector basemap from OpenFreeMap (free, no key), drawn with MapLibre.
+// Falls back to standard OpenStreetMap tiles where the device cannot draw vector maps (no WebGL).
+const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
+if (hasGL && L.maplibreGL) {
+  L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR }).addTo(map);
+} else {
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR }).addTo(map);
+}
+const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null;
+const markers = new Map();
 
-const iconFor = p => {
-  const c = CAT[p.cats[0]] || CAT.other;
-  return L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
-    html: `<div class="pin${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></div>` });
+const catOf = p => CAT[p.cats[0]] || CAT.other;
+const iconFor = (p, sel) => {
+  const c = catOf(p);
+  return L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 39],
+    html: `<div class="pin${p.src !== 'osm' ? ' mine' : ''}${sel ? ' sel' : ''}"><svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 39S28 25.5 28 15A13 13 0 0 0 2 15C2 25.5 15 39 15 39z" fill="${c.color}" stroke="#fff" stroke-width="2"/></svg><span class="ms" aria-hidden="true">${c.icon}</span></div>` });
 };
+// One-line access summary, like the rating line in Google Maps.
+function access(p) {
+  const f = p.feats;
+  if (f.includes('wheelchair')) return ['ok', 'Wheelchair accessible'];
+  if (f.includes('partial')) return ['part', 'Partly wheelchair accessible'];
+  if (f.includes('nowc')) return ['bad', 'Not wheelchair accessible'];
+  if (f.includes('unknown')) return ['part', 'Wheelchair access not recorded'];
+  if (p.cats[0] === 'parking') return ['ok', 'Blue Badge parking'];
+  if (f.includes('toilet')) return ['ok', 'Accessible toilet'];
+  return null;
+}
+function setSheet(s) {
+  document.body.dataset.sheet = s;
+  $('#handle').setAttribute('aria-label', s === 'full' ? 'Show less of the list' : 'Show more of the list');
+}
 
 // ---------- Data access ----------
 function allPlaces() {
@@ -191,11 +95,15 @@ const origin = () => me || map.getCenter();
 
 // ---------- Render ----------
 function render() {
-  const shown = allPlaces().filter(passes);
+  const z = map.getZoom(), near = map.getBounds().pad(0.6);
+  // Small unnamed things (car park bays, unnamed toilets) appear only when zoomed in, like Google Maps.
+  const shown = allPlaces().filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= z));
   cluster.clearLayers();
-  cluster.addLayers(shown.map(p => {
-    const m = L.marker([p.lat, p.lon], { icon: iconFor(p), title: p.name, alt: p.name, keyboard: true });
+  markers.clear();
+  cluster.addLayers(shown.filter(p => near.contains([p.lat, p.lon])).map(p => {
+    const m = L.marker([p.lat, p.lon], { icon: iconFor(p, selected?.id === p.id), title: p.name, keyboard: true, riseOnHover: true });
     m.on('click', () => select(p));
+    markers.set(p.id, m);
     return m;
   }));
   const counts = {};
@@ -208,10 +116,13 @@ function render() {
   inView.forEach(p => { p._d = o.distanceTo([p.lat, p.lon]); });
   inView.sort((x, y) => x._d - y._d);
   $('#list').innerHTML = inView.slice(0, 150).map(p => {
-    const c = CAT[p.cats[0]] || CAT.other;
-    return `<li><button type="button" data-id="${esc(p.id)}"><span class="pin${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span>
-      <span><span class="nm">${esc(p.name)}</span><span class="sub">${esc(p.start ? when(p) : p.cats.map(x => CAT[x]?.label).join(' · '))}</span></span>
-      <span class="dist">${fmtDist(p._d)}</span></button></li>`;
+    const c = catOf(p), ac = access(p);
+    return `<li><button type="button" data-id="${esc(p.id)}"><span>
+      <span class="nm">${esc(p.name)}</span>
+      <span class="sub">${esc(c.label)} · ${fmtDist(p._d)}</span>
+      ${p.start ? `<span class="sub">${esc(when(p))}</span>` : ''}
+      ${ac ? `<span class="acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</span>` : ''}
+      </span><span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span></button></li>`;
   }).join('');
   if (!ctrl) {
     if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
@@ -219,36 +130,59 @@ function render() {
   }
 }
 function renderChips(counts = {}) {
-  $('#chips').innerHTML = CATS.map(c => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${!st.off.includes(c.id)}">
-    <span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span>${esc(c.label)}${counts[c.id] ? ` <span class="n">${counts[c.id]}</span>` : ''}</button>`).join('');
+  $('#catchips').innerHTML = CATS.map(c => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${!st.off.includes(c.id)}">
+    <span class="ms" aria-hidden="true" style="color:${c.color}">${c.icon}</span>${esc(c.label)}${counts[c.id] ? ` <span class="n">${counts[c.id]}</span>` : ''}</button>`).join('');
 }
 
 function select(p) {
+  const prev = selected;
   selected = p;
-  const c = p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
-  const badges = p.feats.map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? 'part' : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('');
-  const rows = [
-    ['When', p.start ? esc(when(p)) : ''], ['Address', esc(p.address)], ['Opening', esc(p.hours)], ['Phone', esc(p.phone)],
-    ['Spaces', esc(p.spaces)], ['Fee', esc(p.fee)],
-    ['Website', safeUrl(p.website) ? `<a href="${esc(safeUrl(p.website))}" target="_blank" rel="noopener">${esc(p.website)}</a>` : ''],
-    ['Notes', esc(p.notes)],
-    ['Distance', fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? ' from you' : ' from map centre')],
-    ['Source', p.src === 'osm' ? 'OpenStreetMap' + (dataDate ? ' (data from ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' : 'Access Map UK'],
-    ['Updated', p.updated ? esc(p.updated.slice(0, 10)) : '']
-  ].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
+  if (prev && markers.has(prev.id)) markers.get(prev.id).setIcon(iconFor(prev, false));
+  if (markers.has(p.id)) markers.get(p.id).setIcon(iconFor(p, true)).setZIndexOffset(1000);
+  const c = catOf(p), ac = access(p);
+  const cats = p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
+  const dist = fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? ' away' : ' from map centre');
+  const feats = p.feats.filter(f => !['wheelchair', 'partial', 'nowc', 'unknown'].includes(f) || !ac)
+    .map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? (f === 'nowc' ? 'bad' : 'part') : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('');
+  const web = safeUrl(p.website), tel = p.phone.replace(/[^\d+]/g, '');
+  const info = [
+    ['event', p.start ? esc(when(p)) : ''], ['location_on', esc(p.address)], ['schedule', esc(p.hours)],
+    ['call', p.phone ? `<a href="tel:${esc(tel)}">${esc(p.phone)}</a>` : ''],
+    ['language', web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : ''],
+    ['local_parking', esc(p.spaces)], ['payments', esc(p.fee)], ['info', esc(p.notes)]
+  ].filter(r => r[1]).map(([i, v]) => `<li><span class="ms" aria-hidden="true">${i}</span><span>${v}</span></li>`).join('');
   const dir = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
   const edit = p.src === 'osm'
-    ? `<a class="btn" href="https://www.openstreetmap.org/edit?${p.osmType}=${p.osmId}" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">edit</span>Fix on OpenStreetMap</a>
-       <button class="btn" type="button" id="d-copy">Save a copy to edit</button>`
-    : `<button class="btn" type="button" id="d-edit"><span class="ms" aria-hidden="true">edit</span>Edit</button><button class="btn" type="button" id="d-del">Delete</button>`;
+    ? `<a class="act" href="https://www.openstreetmap.org/edit?${p.osmType}=${p.osmId}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Fix</a>
+       <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
+    : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
+       <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
+  const src = p.src === 'osm' ? 'From OpenStreetMap' + (dataDate ? ', data of ' + dataDate : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
   const d = $('#detail');
-  d.innerHTML = `<button class="btn icon close" type="button" id="d-close" aria-label="Close details"><span class="ms" aria-hidden="true">close</span></button>
-    <h2 tabindex="-1">${esc(p.name)}</h2><p class="cat">${esc(c)}</p>
-    ${badges ? `<ul class="badges" aria-label="Access features">${badges}</ul>` : ''}<dl>${rows}</dl>
-    <div class="row"><a class="btn primary" href="${dir}" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">directions</span>Directions</a>${edit}</div><div id="d-confirm"></div>`;
+  d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
+    <div class="pc-head"><h2 tabindex="-1">${esc(p.name)}</h2><p class="pc-cat">${esc(cats)} · ${dist}</p>
+    ${ac ? `<p class="pc-acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</p>` : ''}</div>
+    <div class="pc-acts">
+      <a class="act primary" href="${dir}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>
+      ${p.phone ? `<a class="act" href="tel:${esc(tel)}"><span class="c"><span class="ms" aria-hidden="true">call</span></span>Call</a>` : ''}
+      ${web ? `<a class="act" href="${esc(web)}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">language</span></span>Website</a>` : ''}
+      <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
+      ${edit}
+    </div>
+    ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
+    ${info ? `<ul class="pc-info">${info}</ul>` : ''}
+    <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
   d.hidden = false;
+  $('#results').hidden = true;
+  if (document.body.dataset.sheet === 'peek') setSheet('half');
   $('#panel').scrollTop = 0;
-  d.querySelector('h2').focus();
+  d.querySelector('h2').focus({ preventScroll: true });
+}
+function closeDetail() {
+  if (selected && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
+  selected = null;
+  $('#detail').hidden = true;
+  $('#results').hidden = false;
 }
 
 // ---------- Loading OpenStreetMap data ----------
@@ -436,7 +370,7 @@ function removePlace(p) {
   delete st.places[p.id];
   if (published.some(x => x.id === p.id)) st.deleted.push(p.id);
   save(st);
-  $('#detail').hidden = true;
+  closeDetail();
   render();
   say(`Deleted “${p.name}”.`);
 }
@@ -455,11 +389,19 @@ $('#locate').addEventListener('click', () => locate());
 $('#add').addEventListener('click', () => setAdding(!adding));
 $('#addcancel').addEventListener('click', () => setAdding(false));
 $('#addhere').addEventListener('click', () => me ? openForm(null, me) : locate(ll => { map.setView(ll, 17); openForm(null, ll); }));
-$('#filters').addEventListener('click', () => {
-  const box = $('#filterbox'), open = box.hidden;
-  box.hidden = !open;
+function toggleFilters(open) {
+  $('#filterbox').hidden = !open;
   $('#filters').setAttribute('aria-expanded', open);
-  setTimeout(() => map.invalidateSize(), 50);
+  if (open) $('#f-full').focus(); else $('#filters').focus();
+}
+$('#filters').addEventListener('click', () => toggleFilters($('#filterbox').hidden));
+$('#fb-close').addEventListener('click', () => toggleFilters(false));
+$('#handle').addEventListener('click', () => setSheet({ peek: 'half', half: 'full', full: 'peek' }[document.body.dataset.sheet] || 'half'));
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (!$('#filterbox').hidden) toggleFilters(false);
+  else if (selected) closeDetail();
+  else if (adding) setAdding(false);
 });
 $('#textsize').addEventListener('click', () => {
   st.big = !st.big; save(st);
@@ -486,11 +428,17 @@ $('#list').addEventListener('click', ev => {
   if (!p) return;
   map.setView([p.lat, p.lon], Math.max(map.getZoom(), 17));
   select(p);
+  setTimeout(() => select(p), 400);
 });
 $('#detail').addEventListener('click', ev => {
   const p = selected, t = ev.target.closest('button');
   if (!t || !p) return;
-  if (t.id === 'd-close') { $('#detail').hidden = true; return; }
+  if (t.id === 'd-close') { closeDetail(); return; }
+  if (t.id === 'd-share') {
+    const url = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
+    if (navigator.share) navigator.share({ title: p.name, text: p.name + (p.address ? ', ' + p.address : ''), url }).catch(() => {});
+    else navigator.clipboard?.writeText(p.name + ' ' + url).then(() => say('Link copied.'), () => say(url));
+  }
   if (t.id === 'd-edit') openForm(p);
   if (t.id === 'd-copy') openForm({ ...p, src: 'osm' });
   if (t.id === 'd-del') $('#d-confirm').innerHTML = `<p class="confirm">Delete “${esc(p.name)}”? <button class="btn small" type="button" id="d-yes">Yes, delete</button> <button class="btn small" type="button" id="d-no">Keep it</button></p>`;

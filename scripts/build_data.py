@@ -14,8 +14,8 @@ Run it again (e.g. monthly) to refresh the data.
 import json, math, os, re, sys, datetime
 import osmium
 
-KEEP = re.compile(r'^(name|amenity|tourism|leisure|shop|healthcare|natural|railway|public_transport|aeroway|office|'
-                  r'wheelchair|toilets:wheelchair|.*changing_place.*|centralkey|parking_space|capacity|capacity:disabled|'
+KEEP = re.compile(r'^(name|amenity|tourism|leisure|shop|craft|healthcare|natural|railway|public_transport|aeroway|office|'
+                  r'wheelchair|toilets:wheelchair|.*changing_place.*|centralkey|central_key|parking|parking_space|capacity|capacity:disabled|'
                   r'fee|charge|access|hearing_loop|induction_loop|elevator|addr:(housenumber|street|city|town|postcode)|'
                   r'phone|contact:phone|website|contact:website|opening_hours|'
                   r'(wheelchair|toilets:wheelchair|deaf|blind):description)$')

@@ -1,0 +1,134 @@
+'use strict';
+// Shared by the app (browser) and scripts/analyse.js (Node): categories, features and OSM classification.
+const AccessData = (() => {
+// Categories. Edit labels / colours / icons here (icons are Material Symbols names).
+const CATS = [
+  { id: 'toilets',  label: 'Accessible toilets',   icon: 'wc',              color: '#0b5cad' },
+  { id: 'publictoilets', label: 'Other public toilets', icon: 'wc',         color: '#5f6b7a' },
+  { id: 'changing', label: 'Changing Places',      icon: 'family_restroom', color: '#6a1b9a' },
+  { id: 'parking',  label: 'Blue Badge parking',   icon: 'local_parking',   color: '#1f4fa3' },
+  { id: 'carparks', label: 'Public car parks',     icon: 'local_parking',   color: '#3d4b5c' },
+  { id: 'events',   label: 'Events',               icon: 'event',           color: '#d81b60' },
+  { id: 'fun',      label: 'Entertainment',        icon: 'attractions',     color: '#b3155b' },
+  { id: 'parks',    label: 'Parks & outdoors',     icon: 'park',            color: '#2e7d32' },
+  { id: 'food',     label: 'Food & drink',         icon: 'restaurant',      color: '#b44a00' },
+  { id: 'shops',    label: 'Shops',                icon: 'shopping_bag',    color: '#6d4c41' },
+  { id: 'health',   label: 'Health',               icon: 'local_hospital',  color: '#c62828' },
+  { id: 'transport',label: 'Transport',            icon: 'train',           color: '#00695c' },
+  { id: 'stay',     label: 'Places to stay',       icon: 'bed',             color: '#4527a0' },
+  { id: 'education', label: 'Education',           icon: 'school',          color: '#0277bd' },
+  { id: 'services', label: 'Services & offices',   icon: 'account_balance', color: '#37474f' },
+  { id: 'other',    label: 'Other places',         icon: 'place',           color: '#546e7a' }
+];
+const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+
+// Access features people can record for their own places.
+const FEATS = [
+  ['wheelchair', 'Wheelchair accessible'], ['partial', 'Partly wheelchair accessible'],
+  ['stepfree', 'Step-free entrance'], ['toilet', 'Accessible toilet'],
+  ['changing', 'Changing Places toilet'], ['radar', 'RADAR key toilet'],
+  ['parking', 'Blue Badge parking'], ['lift', 'Lift'], ['loop', 'Hearing loop'],
+  ['bsl', 'BSL / sign language'], ['dogs', 'Assistance dogs welcome'],
+  ['quiet', 'Quiet / sensory hours'], ['seating', 'Seating & rest areas'],
+  ['braille', 'Large print / Braille'], ['scooter', 'Mobility scooter hire'],
+  ['wide', 'Wide doors & aisles'], ['free', 'Free (no charge)'],
+  ['carer', 'Free carer / companion ticket'], ['cea', 'CEA Card accepted'],
+  ['accesscard', 'Access Card (Nimbus) accepted'], ['sunflower', 'Hidden Disabilities Sunflower'],
+  ['bluelight', 'Blue Light Card discount']
+];
+// Labels only shown for OpenStreetMap data (not offered in the form).
+const NOTES = { nowc: 'Not wheelchair accessible', unknown: 'Wheelchair access not recorded', paid: 'Charge applies' };
+const FEAT = { ...Object.fromEntries(FEATS), ...NOTES };
+
+const yes = v => v === 'yes' || v === 'designated';
+const okv = v => yes(v) || v === 'limited';
+
+// ---------- OSM classification ----------
+const A = {
+  fun: ['cinema', 'theatre', 'arts_centre', 'concert_hall', 'nightclub', 'events_venue', 'planetarium', 'casino'],
+  food: ['restaurant', 'cafe', 'pub', 'bar', 'fast_food', 'ice_cream', 'food_court', 'biergarten'],
+  health: ['hospital', 'clinic', 'doctors', 'dentist', 'pharmacy'],
+  transport: ['bus_station', 'ferry_terminal', 'bicycle_rental', 'car_rental', 'charging_station', 'taxi'],
+  education: ['school', 'college', 'university', 'kindergarten', 'childcare', 'language_school', 'music_school', 'driving_school'],
+  services: ['library', 'townhall', 'post_office', 'bank', 'atm', 'bureau_de_change', 'place_of_worship', 'community_centre', 'social_facility', 'police', 'fire_station', 'courthouse', 'social_centre', 'veterinary', 'fuel', 'parcel_locker', 'post_depot', 'toy_library']
+};
+const T = {
+  fun: ['museum', 'gallery', 'zoo', 'aquarium', 'theme_park', 'attraction', 'artwork'],
+  services: ['information'],
+  parks: ['viewpoint', 'picnic_site'],
+  stay: ['hotel', 'guest_house', 'hostel', 'motel', 'apartment', 'camp_site', 'caravan_site', 'chalet']
+};
+const LEIS = {
+  fun: ['sports_centre', 'stadium', 'bowling_alley', 'water_park', 'swimming_pool', 'ice_rink', 'fitness_centre', 'miniature_golf', 'amusement_arcade', 'escape_game'],
+  parks: ['park', 'garden', 'nature_reserve', 'playground', 'beach_resort', 'bird_hide', 'dog_park', 'common', 'recreation_ground'],
+  fun2: ['pitch', 'track', 'golf_course', 'marina', 'horse_riding', 'sports_hall']
+};
+
+function classify(t) {
+  const v = new Set(), a = t.amenity, wc = okv(t.wheelchair);
+  const changing = Object.keys(t).some(k => /changing_place/.test(k) && yes(t[k]));
+  const toilet = (a === 'toilets' && wc) || yes(t['toilets:wheelchair']) || changing;
+  const cap = t['capacity:disabled'];
+  const parking = (a === 'parking_space' && t.parking_space === 'disabled') || (a === 'parking' && cap && !/^(no|0)$/.test(cap));
+  if (/shopmobility/i.test(t.name || '')) v.add('services');
+  const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '') && !(['street_side', 'lane', 'on_kerb', 'half_on_kerb'].includes(t.parking) && !t.name);
+  const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
+  if (wc && a !== 'toilets' && a !== 'parking' && !parking) {
+    for (const k in A) if (A[k].includes(a)) v.add(k);
+    for (const k in T) if (T[k].includes(t.tourism)) v.add(k);
+    for (const k in LEIS) if (LEIS[k].includes(t.leisure)) v.add(k === 'fun2' ? 'fun' : k);
+    if (t.healthcare) v.add('health');
+    if (t.shop || t.craft || a === 'marketplace') v.add('shops');
+    if (t.natural === 'beach') v.add('parks');
+    if (['station', 'halt', 'platform', 'tram_stop', 'stop', 'subway_entrance'].includes(t.railway) || ['station', 'platform'].includes(t.public_transport) || t.aeroway === 'terminal') v.add('transport');
+    if (t.office) v.add('services');
+    if (!v.size && !toilet && t.name) v.add('other');
+  }
+  // The first category sets the map icon: a toilet block shows as a toilet, a venue as the venue.
+  const out = a === 'toilets' ? [] : [...v];
+  if (parking) out.unshift('parking');
+  if (changing) out.push('changing');
+  if (toilet) out.push('toilets');
+  if (publicToilet) out.push('publictoilets');
+  if (carpark) out.push('carparks');
+  return [...new Set(a === 'toilets' ? [...out, ...v] : out)];
+}
+
+function osmFeatures(t, cats) {
+  const f = [];
+  if (yes(t.wheelchair)) f.push('wheelchair'); else if (t.wheelchair === 'limited') f.push('partial');
+  if (cats.includes('toilets')) f.push('toilet');
+  if (cats.includes('changing')) f.push('changing');
+  if (t.centralkey === 'radar') f.push('radar');
+  if (cats.includes('parking')) f.push('parking');
+  if (yes(t.hearing_loop) || yes(t.induction_loop)) f.push('loop');
+  if (yes(t.elevator)) f.push('lift');
+  if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
+  if (cats.includes('publictoilets') || cats.includes('carparks')) {
+    if (t.wheelchair === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
+  }
+  return f;
+}
+
+function fromOsm(e) {
+  const t = e.tags || {}, lat = e.lat ?? e.center?.lat, lon = e.lon ?? e.center?.lon;
+  if (lat == null) return null;
+  const cats = classify(t);
+  if (!cats.length) return null;
+  const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
+  return {
+    id: 'osm-' + e.type + '-' + e.id, src: 'osm', osmType: e.type, osmId: e.id, lat, lon, cats,
+    name: t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
+    feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
+    website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
+    notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
+    mz: t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
+    spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
+    fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
+  };
+}
+
+
+return { CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
+})();
+if (typeof module !== 'undefined') module.exports = AccessData;
