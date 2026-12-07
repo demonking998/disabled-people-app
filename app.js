@@ -63,7 +63,7 @@ function setBase(sat) {
   b.classList.toggle('to-map', sat);
 }
 $('#layers').addEventListener('click', () => setBase(!st.sat));
-setBase(!!st.sat);
+setBase(st.sat !== false);   // real satellite photos by default
 
 const catOf = p => CAT[p.cats[0]] || CAT.other;
 const iconFor = (p, sel) => {
