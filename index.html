@@ -32,6 +32,7 @@
   </form>
   <nav class="chips" id="chips" aria-label="Filters and place categories">
     <button id="filters" class="chip tool" type="button" aria-expanded="false" aria-controls="filterbox"><span class="ms" aria-hidden="true">tune</span>Filters</button>
+    <button id="wcchip" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">wc</span>Has accessible toilet</button>
     <button id="textsize" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">text_increase</span>Larger text</button>
     <span id="catchips" class="catchips"></span>
   </nav>
@@ -59,6 +60,7 @@
   <fieldset>
     <legend>Show only places that</legend>
     <label><input type="checkbox" id="f-ver" checked> are verified (access for disabled people is recorded)</label>
+    <label><input type="checkbox" id="f-wc"> have an accessible (disabled) toilet</label>
     <label><input type="checkbox" id="f-full"> are fully wheelchair accessible</label>
     <label><input type="checkbox" id="f-free"> are free (no charge, e.g. free parking or toilets)</label>
     <label class="sel">and have <select id="f-feat"></select></label>

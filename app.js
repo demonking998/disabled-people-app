@@ -58,8 +58,9 @@ const iconFor = (p, sel) => {
 // One-line access summary, like the rating line in Google Maps.
 function access(p) {
   const f = p.feats;
-  if (f.includes('wheelchair')) return ['ok', 'Wheelchair accessible'];
-  if (f.includes('partial')) return ['part', 'Partly wheelchair accessible'];
+  const wc = f.includes('toilet') && p.cats[0] !== 'toilets' ? ' · accessible toilet' : '';
+  if (f.includes('wheelchair')) return ['ok', 'Wheelchair accessible' + wc];
+  if (f.includes('partial')) return ['part', 'Partly wheelchair accessible' + wc];
   if (f.includes('nowc')) return ['bad', 'Not wheelchair accessible'];
   if (f.includes('unknown')) return ['part', 'Wheelchair access not recorded'];
   if (p.cats[0] === 'parking') return ['ok', 'Blue Badge parking'];
@@ -86,6 +87,7 @@ function passes(p) {
   if (!p.cats.some(c => !st.off.includes(c))) return false;
   if ($('#f-ver').checked && !isVerified(p)) return false;
   if ($('#f-full').checked && !p.feats.includes('wheelchair') && !['toilets', 'parking', 'changing', 'events'].includes(p.cats[0])) return false;
+  if ($('#f-wc').checked && !p.feats.some(f => ['toilet', 'changing', 'radar'].includes(f))) return false;
   if ($('#f-free').checked && !p.feats.includes('free')) return false;
   const need = $('#f-feat').value;
   if (need && !p.feats.includes(need)) return false;
@@ -414,6 +416,11 @@ $('#lq').addEventListener('input', () => render());
 $('#f-feat').innerHTML = '<option value="">Any</option>' + FEATS.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
 $('#f-ver').checked = st.ver !== false;
 $('#f-ver').addEventListener('change', e => { st.ver = e.target.checked; save(st); });
+// "Has accessible toilet" chip and the filter checkbox are one setting.
+const setWc = on => { st.wc = on; save(st); $('#f-wc').checked = on; $('#wcchip').setAttribute('aria-pressed', on); render(); fetchArea(); };
+$('#f-wc').checked = !!st.wc; $('#wcchip').setAttribute('aria-pressed', !!st.wc);
+$('#f-wc').addEventListener('change', e => setWc(e.target.checked));
+$('#wcchip').addEventListener('click', () => setWc(!$('#f-wc').checked));
 for (const id of ['#f-ver', '#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('[data-cat]');
