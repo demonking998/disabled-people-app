@@ -129,7 +129,7 @@ function render() {
   }).join('');
   if (!ctrl) {
     if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
-    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
+    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (me && inView[0] ? ` Nearest: ${inView[0].name}, ${fmtDist(inView[0]._d)} away.` : '') + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
 function renderChips(counts = {}) {
@@ -215,8 +215,7 @@ let tileIndex = null, dataDate = '';
 const tilesDone = new Set();
 const tileReady = fetch('data/osm/index.json').then(r => r.ok ? r.json() : null)
   .then(j => { if (j?.tiles) { tileIndex = new Set(j.tiles); dataDate = j.built; } }).catch(() => {});
-async function fetchTiles() {
-  const b = map.getBounds().pad(0.2);
+async function fetchTiles(b = map.getBounds().pad(0.2)) {
   const keys = [];
   for (let la = Math.floor(b.getSouth() * 10); la <= Math.floor(b.getNorth() * 10); la++)
     for (let lo = Math.floor(b.getWest() * 10); lo <= Math.floor(b.getEast() * 10); lo++) {
@@ -312,11 +311,29 @@ function locate(then) {
       meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), title: 'You are here', zIndexOffset: 1000 }).addTo(map);
       meCircle = L.circle(ll, { radius: pos.coords.accuracy, color: '#1a73e8', weight: 1, fillOpacity: .1 }).addTo(map);
     } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.coords.accuracy); }
-    if (first) { first = false; if (then) then(ll); else map.setView(ll, Math.max(map.getZoom(), 15)); }
+    if (first) { first = false; if (then) then(ll); else nearMe(ll); }
     render();
   }, err => {
     say(err.code === 1 ? 'Location permission was refused. You can search for a place instead.' : 'Could not get your location. Try again or search instead.');
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
+}
+
+// "Near me": load the area around the person, then frame the nearest accessible places.
+async function nearMe(ll) {
+  say('Finding accessible places near you…');
+  map.setView(ll, 16);
+  if ($('#s-osm').checked) {
+    await tileReady;
+    if (tileIndex) await fetchTiles(L.latLngBounds([ll.lat - 0.1, ll.lng - 0.15], [ll.lat + 0.1, ll.lng + 0.15]));
+  }
+  const near = allPlaces()
+    .filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= 15))
+    .map(p => [p, ll.distanceTo([p.lat, p.lon])])
+    .sort((a, b) => a[1] - b[1]).slice(0, 5);
+  if (!near.length) { map.setView(ll, 15); say('No accessible places found near you with these filters. Try turning some filters off.'); return; }
+  map.fitBounds(L.latLngBounds([ll, ...near.map(([p]) => [p.lat, p.lon])]), { padding: [60, 60], maxZoom: 17 });
+  if (map.getZoom() < 15) map.setView(ll, 15);
+  if (document.body.dataset.sheet === 'peek') setSheet('half');
 }
 
 // ---------- Add / edit own places ----------
