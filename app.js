@@ -242,8 +242,9 @@ nwr[~"changing_place"~"^(yes|designated)$"](area.uk)${bb};
 nwr["centralkey"="radar"](area.uk)${bb};
 );out center tags 4000;`;
 }
-let timer = null;
+let timer = null, retries = 0;
 function onMove() {
+  retries = 0;
   clearTimeout(timer);
   timer = setTimeout(fetchArea, 600);
   render();
@@ -269,13 +270,19 @@ async function fetchArea() {
     if (!data) throw new Error('down');
     for (const e of data.elements || []) { const p = fromOsm(e); if (p) osm.set(p.id, p); }
     loadedBoxes.push(b);
+    retries = 0;
     ctrl = null;
     render();
   } catch (e) {
     if (e.name === 'AbortError') return;
     ctrl = null;
     render();
-    say('Could not load OpenStreetMap data right now (the free service may be busy). Move the map to try again.');
+    if (retries < 3) {
+      retries++;
+      say(`The free map data service is busy. Trying again (${retries} of 3)…`);
+      clearTimeout(timer);
+      timer = setTimeout(fetchArea, 3000 * retries);
+    } else say('Could not load OpenStreetMap data right now (the free service is busy). Move the map to try again.');
   }
 }
 

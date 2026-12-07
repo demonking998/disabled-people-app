@@ -92,8 +92,9 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue2);flex:none}
 .adding #map{cursor:crosshair}
 
 .me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e8}
-.marker-cluster div{background:var(--blue2) !important;color:#fff;font-weight:700}
-.marker-cluster{background:rgba(21,89,201,.35) !important}
+.marker-cluster{background:rgba(21,89,201,.35);background-clip:padding-box;border-radius:50%}
+.marker-cluster div{width:34px;height:34px;margin:3px 0 0 3px;border-radius:50%;background:var(--blue2);color:#fff;font-weight:700;font-size:14px;text-align:center;border:2px solid #fff}
+.marker-cluster span{line-height:30px}
 .leaflet-container{font:inherit}
 .leaflet-control-attribution{font-size:12px}
 
