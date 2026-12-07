@@ -7,15 +7,19 @@ const MIN_ZOOM_TO_LOAD = 13;            // OSM data loads when zoomed in to town
 const OVERPASS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
 ];
 const STORE = 'accessmap.v1';
 
 // Categories. Edit labels / colours / icons here (icons are Material Symbols names).
 const CATS = [
   { id: 'toilets',  label: 'Accessible toilets',   icon: 'wc',              color: '#0b5cad' },
+  { id: 'publictoilets', label: 'Other public toilets', icon: 'wc',         color: '#5f6b7a' },
   { id: 'changing', label: 'Changing Places',      icon: 'family_restroom', color: '#6a1b9a' },
   { id: 'parking',  label: 'Blue Badge parking',   icon: 'local_parking',   color: '#1f4fa3' },
+  { id: 'carparks', label: 'Public car parks',     icon: 'local_parking',   color: '#3d4b5c' },
+  { id: 'events',   label: 'Events',               icon: 'event',           color: '#d81b60' },
   { id: 'fun',      label: 'Entertainment',        icon: 'attractions',     color: '#b3155b' },
   { id: 'parks',    label: 'Parks & outdoors',     icon: 'park',            color: '#2e7d32' },
   { id: 'food',     label: 'Food & drink',         icon: 'restaurant',      color: '#b44a00' },
@@ -37,9 +41,14 @@ const FEATS = [
   ['bsl', 'BSL / sign language'], ['dogs', 'Assistance dogs welcome'],
   ['quiet', 'Quiet / sensory hours'], ['seating', 'Seating & rest areas'],
   ['braille', 'Large print / Braille'], ['scooter', 'Mobility scooter hire'],
-  ['wide', 'Wide doors & aisles']
+  ['wide', 'Wide doors & aisles'], ['free', 'Free (no charge)'],
+  ['carer', 'Free carer / companion ticket'], ['cea', 'CEA Card accepted'],
+  ['accesscard', 'Access Card (Nimbus) accepted'], ['sunflower', 'Hidden Disabilities Sunflower'],
+  ['bluelight', 'Blue Light Card discount']
 ];
-const FEAT = Object.fromEntries(FEATS);
+// Labels only shown for OpenStreetMap data (not offered in the form).
+const NOTES = { nowc: 'Not wheelchair accessible', unknown: 'Wheelchair access not recorded', paid: 'Charge applies' };
+const FEAT = { ...Object.fromEntries(FEATS), ...NOTES };
 
 // ---------- Helpers ----------
 const $ = s => document.querySelector(s);
@@ -50,6 +59,7 @@ const okv = v => yes(v) || v === 'limited';
 const say = t => { $('#status').textContent = t; };
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
+const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
 
 // ---------- OSM classification ----------
@@ -77,7 +87,9 @@ function classify(t) {
   const cap = t['capacity:disabled'];
   const parking = (a === 'parking_space' && t.parking_space === 'disabled') || (a === 'parking' && cap && !/^(no|0)$/.test(cap));
   if (/shopmobility/i.test(t.name || '')) v.add('services');
-  if (wc && a !== 'toilets' && !parking) {
+  const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '');
+  const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
+  if (wc && a !== 'toilets' && a !== 'parking' && !parking) {
     for (const k in A) if (A[k].includes(a)) v.add(k);
     for (const k in T) if (T[k].includes(t.tourism)) v.add(k);
     for (const k in LEIS) if (LEIS[k].includes(t.leisure)) v.add(k);
@@ -93,6 +105,8 @@ function classify(t) {
   if (parking) out.unshift('parking');
   if (changing) out.push('changing');
   if (toilet) out.push('toilets');
+  if (publicToilet) out.push('publictoilets');
+  if (carpark) out.push('carparks');
   return [...new Set(a === 'toilets' ? [...out, ...v] : out)];
 }
 
@@ -105,6 +119,10 @@ function osmFeatures(t, cats) {
   if (cats.includes('parking')) f.push('parking');
   if (yes(t.hearing_loop) || yes(t.induction_loop)) f.push('loop');
   if (yes(t.elevator)) f.push('lift');
+  if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
+  if (cats.includes('publictoilets') || cats.includes('carparks')) {
+    if (t.wheelchair === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
+  }
   return f;
 }
 
@@ -116,11 +134,12 @@ function fromOsm(e) {
   const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
   return {
     id: 'osm-' + e.type + '-' + e.id, src: 'osm', osmType: e.type, osmId: e.id, lat, lon, cats,
-    name: t.name || (cats[0] === 'toilets' ? 'Accessible toilet' : cats[0] === 'parking' ? 'Blue Badge parking' : CAT[cats[0]].label),
+    name: t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
     notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
-    spaces: t['capacity:disabled'] || '', fee: t.fee || ''
+    spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
+    fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
   };
 }
 
@@ -161,9 +180,11 @@ function allPlaces() {
 }
 function passes(p) {
   if (!p.cats.some(c => !st.off.includes(c))) return false;
-  if ($('#f-full').checked && !p.feats.includes('wheelchair') && !['toilets', 'parking', 'changing'].includes(p.cats[0])) return false;
-  if ($('#f-toilet').checked && !p.feats.includes('toilet')) return false;
-  if ($('#f-loop').checked && !p.feats.includes('loop')) return false;
+  if ($('#f-full').checked && !p.feats.includes('wheelchair') && !['toilets', 'parking', 'changing', 'events'].includes(p.cats[0])) return false;
+  if ($('#f-free').checked && !p.feats.includes('free')) return false;
+  const need = $('#f-feat').value;
+  if (need && !p.feats.includes(need)) return false;
+  if (p.cats.includes('events') && (p.end || p.start) && new Date(p.end || p.start) < new Date()) return false;
   return true;
 }
 const origin = () => me || map.getCenter();
@@ -179,7 +200,8 @@ function render() {
   }));
   const counts = {};
   const b = map.getBounds();
-  const inView = shown.filter(p => b.contains([p.lat, p.lon]));
+  const lq = $('#lq').value.trim().toLowerCase();
+  const inView = shown.filter(p => b.contains([p.lat, p.lon]) && (!lq || p.name.toLowerCase().includes(lq)));
   for (const p of allPlaces()) if (b.contains([p.lat, p.lon])) for (const c of p.cats) counts[c] = (counts[c] || 0) + 1;
   renderChips(counts);
   const o = L.latLng(origin());
@@ -188,7 +210,7 @@ function render() {
   $('#list').innerHTML = inView.slice(0, 150).map(p => {
     const c = CAT[p.cats[0]] || CAT.other;
     return `<li><button type="button" data-id="${esc(p.id)}"><span class="pin${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span>
-      <span><span class="nm">${esc(p.name)}</span><span class="sub">${esc(p.cats.map(x => CAT[x]?.label).join(' · '))}</span></span>
+      <span><span class="nm">${esc(p.name)}</span><span class="sub">${esc(p.start ? when(p) : p.cats.map(x => CAT[x]?.label).join(' · '))}</span></span>
       <span class="dist">${fmtDist(p._d)}</span></button></li>`;
   }).join('');
   if (!ctrl) {
@@ -204,14 +226,14 @@ function renderChips(counts = {}) {
 function select(p) {
   selected = p;
   const c = p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
-  const badges = p.feats.map(f => `<li class="badge ${f === 'partial' ? 'part' : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('');
+  const badges = p.feats.map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? 'part' : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('');
   const rows = [
-    ['Address', esc(p.address)], ['Opening', esc(p.hours)], ['Phone', esc(p.phone)],
-    ['Spaces', p.spaces ? esc(p.spaces) + ' Blue Badge' : ''], ['Fee', esc(p.fee)],
+    ['When', p.start ? esc(when(p)) : ''], ['Address', esc(p.address)], ['Opening', esc(p.hours)], ['Phone', esc(p.phone)],
+    ['Spaces', esc(p.spaces)], ['Fee', esc(p.fee)],
     ['Website', safeUrl(p.website) ? `<a href="${esc(safeUrl(p.website))}" target="_blank" rel="noopener">${esc(p.website)}</a>` : ''],
     ['Notes', esc(p.notes)],
     ['Distance', fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? ' from you' : ' from map centre')],
-    ['Source', p.src === 'osm' ? 'OpenStreetMap' : p.src === 'mine' ? 'Added on this device' : 'Access Map UK'],
+    ['Source', p.src === 'osm' ? 'OpenStreetMap' + (dataDate ? ' (data from ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' : 'Access Map UK'],
     ['Updated', p.updated ? esc(p.updated.slice(0, 10)) : '']
   ].filter(r => r[1]).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('');
   const dir = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
@@ -233,13 +255,15 @@ function select(p) {
 function query(s, w, n, e) {
   const bb = `(${s},${w},${n},${e})`;
   const skip = '[!"highway"][!"barrier"][!"entrance"][!"kerb"][!"door"][!"building:part"]';
-  return `[out:json][timeout:25];area["ISO3166-1"="GB"][admin_level=2]->.uk;(
-nwr["wheelchair"~"^(yes|limited|designated)$"]${skip}(area.uk)${bb};
-nwr["toilets:wheelchair"~"^(yes|designated)$"](area.uk)${bb};
-nwr["amenity"="parking_space"]["parking_space"="disabled"](area.uk)${bb};
-nwr["amenity"="parking"]["capacity:disabled"](area.uk)${bb};
-nwr[~"changing_place"~"^(yes|designated)$"](area.uk)${bb};
-nwr["centralkey"="radar"](area.uk)${bb};
+  return `[out:json][timeout:25];(
+nwr["wheelchair"~"^(yes|limited|designated)$"]${skip}${bb};
+nwr["toilets:wheelchair"~"^(yes|designated)$"]${bb};
+nwr["amenity"="parking_space"]["parking_space"="disabled"]${bb};
+nwr["amenity"="parking"]["capacity:disabled"]${bb};
+nwr[~"changing_place"~"^(yes|designated)$"]${bb};
+nwr["centralkey"="radar"]${bb};
+nwr["amenity"="toilets"]["access"!~"^(private|no|customers)$"]${bb};
+nwr["amenity"="parking"]["access"!~"^(private|no)$"]${bb};
 );out center tags 4000;`;
 }
 let timer = null, retries = 0;
@@ -249,8 +273,36 @@ function onMove() {
   timer = setTimeout(fetchArea, 600);
   render();
 }
+// Built-in data: data/osm/<lat>_<lon>.json tiles made by scripts/build_data.py.
+let tileIndex = null, dataDate = '';
+const tilesDone = new Set();
+const tileReady = fetch('data/osm/index.json').then(r => r.ok ? r.json() : null)
+  .then(j => { if (j?.tiles) { tileIndex = new Set(j.tiles); dataDate = j.built; } }).catch(() => {});
+async function fetchTiles() {
+  const b = map.getBounds().pad(0.2);
+  const keys = [];
+  for (let la = Math.floor(b.getSouth() * 10); la <= Math.floor(b.getNorth() * 10); la++)
+    for (let lo = Math.floor(b.getWest() * 10); lo <= Math.floor(b.getEast() * 10); lo++) {
+      const k = la + '_' + lo;
+      if (tileIndex.has(k) && !tilesDone.has(k)) keys.push(k);
+    }
+  if (!keys.length) { render(); return; }
+  say('Loading accessible places in this area…');
+  await Promise.all(keys.map(async k => {
+    tilesDone.add(k);
+    try {
+      const r = await fetch('data/osm/' + k + '.json');
+      if (!r.ok) throw new Error(r.status);
+      for (const e of await r.json()) { const p = fromOsm(e); if (p) osm.set(p.id, p); }
+    } catch { tilesDone.delete(k); }
+  }));
+  render();
+}
+
 async function fetchArea() {
   if (!$('#s-osm').checked || map.getZoom() < MIN_ZOOM_TO_LOAD) { render(); return; }
+  await tileReady;
+  if (tileIndex) return fetchTiles();
   const v = map.getBounds();
   if (loadedBoxes.some(b => b.contains(v))) return;
   const b = v.pad(0.3);
@@ -345,6 +397,8 @@ function openForm(p, ll) {
   $('#pf-feats').innerHTML = FEATS.map(([k, v]) => `<label><input type="checkbox" name="feat" value="${k}"${p?.feats.includes(k) ? ' checked' : ''}> ${esc(v)}</label>`).join('');
   if (p) for (const k of ['name', 'address', 'phone', 'website', 'notes']) f.elements[k].value = p[k] || '';
   f.elements.cat.value = p?.cats[0] || 'toilets';
+  f.elements.start.value = p?.start || ''; f.elements.end.value = p?.end || '';
+  $('#pf-when').hidden = f.elements.cat.value !== 'events';
   pendingPos = { p, lat: p ? p.lat : ll.lat, lon: p ? p.lon : ll.lng };
   $('#pf-pos').textContent = `Location: ${pendingPos.lat.toFixed(5)}, ${pendingPos.lon.toFixed(5)}`;
   $('#dlg').showModal();
@@ -353,6 +407,7 @@ $('#placeform').addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target, g = k => f.elements[k].value.trim();
   if (!g('name')) { f.elements.name.focus(); return; }
+  if (g('cat') === 'events' && !g('start')) { f.elements.start.focus(); return; }
   const old = pendingPos.p;
   const editable = old && old.src !== 'osm';
   const p = {
@@ -360,7 +415,8 @@ $('#placeform').addEventListener('submit', ev => {
     src: 'mine', lat: +pendingPos.lat.toFixed(6), lon: +pendingPos.lon.toFixed(6),
     name: g('name'), cats: [g('cat')], feats: [...f.querySelectorAll('[name=feat]:checked')].map(x => x.value),
     address: g('address'), phone: g('phone'), website: g('website'), notes: g('notes'),
-    hours: old?.hours || '', updated: new Date().toISOString()
+    hours: old?.hours || '', updated: new Date().toISOString(),
+    start: g('cat') === 'events' ? g('start') : '', end: g('cat') === 'events' ? g('end') : ''
   };
   if (p.feats.includes('changing') && !p.cats.includes('toilets') && p.cats[0] !== 'changing') p.cats.push('changing');
   if (p.feats.includes('toilet') && p.cats[0] !== 'toilets') p.cats.push('toilets');
@@ -373,6 +429,7 @@ $('#placeform').addEventListener('submit', ev => {
   select(p);
   say(`Saved “${p.name}”.`);
 });
+$('#pf-cat').addEventListener('change', e => { $('#pf-when').hidden = e.target.value !== 'events'; });
 $('#pf-cancel').addEventListener('click', () => { $('#dlg').close(); setAdding(false); });
 
 function removePlace(p) {
@@ -410,7 +467,9 @@ $('#textsize').addEventListener('click', () => {
   $('#textsize').setAttribute('aria-pressed', st.big);
   setTimeout(() => map.invalidateSize(), 50);
 });
-for (const id of ['#f-full', '#f-toilet', '#f-loop', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
+$('#lq').addEventListener('input', () => render());
+$('#f-feat').innerHTML = '<option value="">Any</option>' + FEATS.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
+for (const id of ['#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('[data-cat]');
   if (!b) return;
@@ -464,7 +523,8 @@ function norm(p) {
   return {
     id: String(p.id), src: p.src || 'published', lat: p.lat, lon: p.lon, name: String(p.name),
     cats: (c => c.length ? c : ['other'])((Array.isArray(p.cats) ? p.cats : [p.cat]).filter(c => CAT[c])), feats: (p.feats || []).filter(f => FEAT[f]),
-    address: p.address || '', phone: p.phone || '', website: p.website || '', notes: p.notes || '', hours: p.hours || '', updated: p.updated || ''
+    address: p.address || '', phone: p.phone || '', website: p.website || '', notes: p.notes || '', hours: p.hours || '', updated: p.updated || '',
+    start: p.start || '', end: p.end || ''
   };
 }
 

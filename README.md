@@ -6,10 +6,20 @@ to stay and public services. Works on phones and computers, uses GPS ("Near me")
 and can be installed to a phone's home screen.
 
 ## Where the places come from
-1. **OpenStreetMap** (whole UK, loaded live for the area on screen when zoomed in).
-   Uses tags such as `wheelchair`, `toilets:wheelchair`, `changing_places`,
-   `centralkey=radar`, `capacity:disabled`, `hearing_loop`.
-2. **Your own list**, `data/places.json`: places you add and check yourself.
+1. **OpenStreetMap, built in** (`data/osm/`): about 324,000 UK places — accessible
+   venues, all public toilets, Changing Places, RADAR toilets, Blue Badge parking and
+   all public car parks (free/paid). Uses tags such as `wheelchair`, `toilets:wheelchair`,
+   `changing_places`, `centralkey=radar`, `capacity:disabled`, `fee`, `hearing_loop`.
+   Refresh it monthly:
+   ```
+   pip install osmium
+   curl -o uk.osm.pbf https://download.openstreetmap.fr/extracts/europe/united_kingdom-latest.osm.pbf
+   python3 scripts/build_data.py uk.osm.pbf data/osm
+   ```
+   If `data/osm` is missing, the app falls back to the live Overpass API.
+2. **Your own list**, `data/places.json`: places and **events** you add and check yourself,
+   including things OpenStreetMap doesn't record: Blue Light Card discount, CEA Card,
+   Access Card (Nimbus), Hidden Disabilities Sunflower, free carer tickets, BSL, quiet hours.
 
 ## Updating places
 - In the app: **Add place** → tap the map → fill in the form. Saved on that device.
@@ -30,7 +40,7 @@ It is plain static files. Locally: `python3 -m http.server`, open http://localho
 Publish free on GitHub Pages or Netlify. GPS needs **https**.
 
 ## Before going big
-- The free OpenStreetMap tile and Overpass servers are for light use. For many users,
-  switch to a paid tile/data provider (e.g. MapTiler, Stadia, or your own Overpass server).
+- The free OpenStreetMap map-picture (tile) server is for light use. For many users,
+  switch to a paid tile provider (e.g. MapTiler or Stadia Maps).
 - For many people adding places with moderation, move `places.json` to a database
   (e.g. Supabase or Firebase) with logins.

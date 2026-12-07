@@ -57,6 +57,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue2);flex:none}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .row.end{justify-content:flex-end}
+.filterbox .sel{gap:8px}
+.filterbox select{min-height:44px;font-size:16px;padding:6px 10px;border:2px solid var(--line);border-radius:8px;background:var(--bg);max-width:100%}
+.lq{display:block;padding:10px 16px;border-bottom:1px solid var(--line)}
+.lq input{width:100%;min-height:44px;font-size:16px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;background:var(--bg)}
 .hint{color:var(--muted);font-size:.9rem;margin:6px 0}
 
 .main{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 380px;position:relative;min-height:0}

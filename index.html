@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0&icon_names=accessible,account_balance,add_location_alt,attractions,bed,close,directions,edit,family_restroom,hearing,local_hospital,local_parking,my_location,park,place,restaurant,search,shopping_bag,text_increase,train,tune,wc&display=block">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0&icon_names=accessible,account_balance,add_location_alt,attractions,bed,close,directions,edit,event,family_restroom,hearing,local_hospital,local_parking,my_location,park,place,restaurant,search,shopping_bag,text_increase,train,tune,wc&display=block">
 <link rel="stylesheet" href="vendor/leaflet.css">
 <link rel="stylesheet" href="vendor/MarkerCluster.css">
 <link rel="stylesheet" href="style.css">
@@ -40,8 +40,8 @@
   <fieldset>
     <legend>Show only places that</legend>
     <label><input type="checkbox" id="f-full"> are fully wheelchair accessible (hide “partly accessible”)</label>
-    <label><input type="checkbox" id="f-toilet"> have an accessible toilet</label>
-    <label><input type="checkbox" id="f-loop"> have a hearing loop</label>
+    <label><input type="checkbox" id="f-free"> are free (no charge, e.g. free parking or toilets)</label>
+    <label class="sel">and have <select id="f-feat"></select></label>
   </fieldset>
   <fieldset>
     <legend>Sources</legend>
@@ -61,6 +61,7 @@
   <aside id="panel" class="panel" tabindex="-1" aria-label="Places">
     <p id="status" class="status" role="status" aria-live="polite">Loading map…</p>
     <div id="detail" class="detail" hidden></div>
+    <label class="lq"><span class="sr">Filter the list by name</span><input id="lq" type="search" placeholder="Filter this list by name" autocomplete="off"></label>
     <ol id="list" class="list"></ol>
   </aside>
 </main>
@@ -70,11 +71,15 @@
     <h2 id="dlg-title">Add an accessible place</h2>
     <label>Name <input name="name" required maxlength="120"></label>
     <label>Category <select name="cat" id="pf-cat"></select></label>
+    <div id="pf-when" class="row" hidden>
+      <label>Starts <input name="start" type="datetime-local"></label>
+      <label>Ends <input name="end" type="datetime-local"></label>
+    </div>
     <fieldset class="feats"><legend>Access features</legend><div id="pf-feats"></div></fieldset>
     <label>Address or postcode <input name="address" maxlength="200"></label>
     <label>Phone <input name="phone" type="tel" maxlength="40"></label>
     <label>Website <input name="website" type="url" maxlength="300" placeholder="https://"></label>
-    <label>Notes (entrance, toilet key, opening times…) <textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+    <label>Notes (entrance, toilet key, opening times, discounts…) <textarea name="notes" rows="3" maxlength="1000"></textarea></label>
     <p class="hint" id="pf-pos"></p>
     <div class="row end">
       <button type="button" class="btn" id="pf-cancel">Cancel</button>
