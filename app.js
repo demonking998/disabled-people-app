@@ -40,14 +40,30 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Falls back to standard OpenStreetMap tiles where the device cannot draw vector maps (no WebGL).
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
-if (hasGL && L.maplibreGL) {
-  L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR }).addTo(map);
-} else {
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR }).addTo(map);
-}
+const streetLayer = hasGL && L.maplibreGL
+  ? L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR })
+  : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
+// Real aerial photos (Esri World Imagery, free with attribution) with road and place-name labels on top.
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const satLayer = L.layerGroup([
+  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
+  L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, opacity: .85 }),
+  L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }),
+]);
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null;
 const markers = new Map();
+function setBase(sat) {
+  st.sat = sat; save(st);
+  if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
+  const b = $('#layers');
+  b.setAttribute('aria-pressed', sat);
+  b.querySelector('.lbl').textContent = sat ? 'Map' : 'Satellite';
+  b.setAttribute('aria-label', sat ? 'Show the street map' : 'Show satellite photos');
+  b.classList.toggle('to-map', sat);
+}
+$('#layers').addEventListener('click', () => setBase(!st.sat));
+setBase(!!st.sat);
 
 const catOf = p => CAT[p.cats[0]] || CAT.other;
 const iconFor = (p, sel) => {

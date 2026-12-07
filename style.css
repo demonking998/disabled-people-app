@@ -206,3 +206,12 @@ body::before{content:"";position:fixed;z-index:1050;top:0;left:0;right:0;height:
   .handle{background:#fff}
   .handle span{background:var(--blue2);opacity:.6}
 }
+
+/* Map / Satellite switch, like Google Maps' layer thumbnail */
+.layers{position:fixed;z-index:1050;left:calc(var(--panel) + 16px);bottom:28px;width:76px;height:76px;padding:0;border:3px solid #fff;border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:0 4px 14px rgba(10,40,120,.35);background:#1546b8}
+.layers .thumb{position:absolute;inset:0;background:url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1354/2027) center/cover}
+.layers.to-map .thumb{background-image:url(https://tile.openstreetmap.org/12/2027/1354.png)}
+.layers .lbl{position:absolute;left:0;right:0;bottom:0;padding:3px 0 4px;background:linear-gradient(transparent,rgba(10,30,90,.85));color:#fff;font-weight:700;font-size:.8rem;text-align:center}
+@media (max-width:760px){
+  .layers{left:10px;bottom:calc(var(--sheet) + 12px);width:62px;height:62px;transition:bottom .25s ease}
+}
