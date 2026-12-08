@@ -252,16 +252,16 @@ function select(p) {
     ['event', p.start ? esc(when(p)) : ''], ['location_on', esc(p.address)], ['schedule', esc(p.hours)],
     ['call', p.phone ? `<a href="tel:${esc(tel)}">${esc(p.phone)}</a>` : ''],
     ['language', web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : ''],
-    ['local_parking', esc(p.spaces)], ['payments', esc(p.fee)], ['info', esc(p.notes)], [p.icon || 'train', esc(p.operator)]
+    ['local_parking', esc(p.spaces)], ['payments', esc(p.fee)], ['info', esc(p.notes)], [p.kind ? p.icon || 'train' : 'apartment', esc(p.operator)]
   ].filter(r => r[1]).map(([i, v]) => `<li><span class="ms" aria-hidden="true">${i}</span><span>${v}</span></li>`).join('');
   const dir = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
-  const edit = p.src === 'osm' && p.osmType === 'naptan' ? ''
+  const edit = p.src === 'osm' && ['naptan', 'council'].includes(p.osmType) ? ''
     : p.src === 'osm'
     ? `<a class="act" href="https://www.openstreetmap.org/edit?${p.osmType}=${p.osmId}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Fix</a>
        <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
     : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
        <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
-  const src = p.osmType === 'naptan' ? 'From the national bus, tram and Underground timetables (Bus Open Data Service)' : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
+  const src = p.osmType === 'naptan' ? 'From the national bus, tram and Underground timetables (Bus Open Data Service)' : p.osmType === 'council' ? `From ${p.operator} open data (Open Government Licence)` : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${esc(p.name)}</h2><p class="pc-cat">${esc(cats)} · ${dist}</p>

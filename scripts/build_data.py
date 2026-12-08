@@ -6,7 +6,8 @@ Usage:
   curl -o uk.osm.pbf https://download.openstreetmap.fr/extracts/europe/united_kingdom-latest.osm.pbf
   python3 scripts/build_transit.py itm_all_gtfs.zip transit.json      # optional: bus times, see that script
   python3 scripts/build_tfl.py tfl-stationdata-detailed.zip tfl.json  # optional: TfL station access, see that script
-  python3 scripts/build_data.py uk.osm.pbf data/osm [--transit transit.json] [--tfl tfl.json]
+  python3 scripts/build_bays.py bays.json                              # optional: council Blue Badge bays
+  python3 scripts/build_data.py uk.osm.pbf data/osm [--transit transit.json] [--tfl tfl.json] [--bays bays.json]
 
 Writes data/osm/index.json (list of tile keys + build date) and one
 data/osm/<lat>_<lon>.json per 0.1 x 0.1 degree tile, each a list of
@@ -64,6 +65,7 @@ class H(osmium.SimpleHandler):
         self.transit = transit   # ATCO code -> [name, lat, lon, modes, routes, 8 times]
         self.used = set()
         self.untimed = {}        # (rounded lat, lon) -> named stops with no timetable match, to join by place
+        self.bays = set()        # rounded places of OpenStreetMap's disabled parking spaces, to skip council duplicates
 
     def add(self, typ, oid, lat, lon, tags):
         tags = {k: v for k, v in tags.items() if KEEP.match(k)}
@@ -80,8 +82,11 @@ class H(osmium.SimpleHandler):
             self.used.add(atco)
         elif typ != 'naptan' and tags.get('name') and (tags.get('highway') == 'bus_stop' or tags.get('railway') in ('tram_stop', 'station', 'halt')):
             self.untimed.setdefault((round(lat, 3), round(lon, 3)), []).append(e)
+        if tags.get('parking_space') == 'disabled':
+            self.bays.add((round(lat, 4), round(lon, 4)))
         self.tiles.setdefault(key, []).append(e)
         self.n += 1
+        return e
 
     def same_stop(self, name, lat, lon, station):
         """The OpenStreetMap stop that a timetable stop with no stop-code match belongs to: a bus stop with
@@ -161,7 +166,22 @@ def add_tfl(tiles, stations):
     print(f'TfL step-free facts on {n} station pins ({len(stations)} TfL stations)')
 
 
-def main(src, out, transit_file=None, tfl_file=None):
+def add_bays(h, bays):
+    """Council Blue Badge bays, unless OpenStreetMap already has a disabled space within about 10 m."""
+    n = 0
+    for i, b in enumerate(bays):
+        if any((round(b['lat'] + dl, 4), round(b['lon'] + dn, 4)) in h.bays for dl in (-1e-4, 0, 1e-4) for dn in (-1e-4, 0, 1e-4)):
+            continue
+        tags = {'amenity': 'parking_space', 'parking_space': 'disabled', 'operator': b['council']}
+        if b['spaces']:
+            tags['capacity'] = str(b['spaces'])
+        e = h.add('council', i, b['lat'], b['lon'], tags)
+        e['info'] = b['info']
+        n += 1
+    print(f'{n} council Blue Badge bays added ({len(bays) - n} already on OpenStreetMap)')
+
+
+def main(src, out, transit_file=None, tfl_file=None, bays_file=None):
     tj = json.load(open(transit_file)) if transit_file else {}
     transit, transit_date = tj.get('stops', {}), tj.get('built', '')
     os.makedirs(out, exist_ok=True)
@@ -201,6 +221,8 @@ def main(src, out, transit_file=None, tfl_file=None):
           f'{extra} more stops added from timetables')
     if tfl_file:
         add_tfl(h.tiles, json.load(open(tfl_file))['stations'])
+    if bays_file:
+        add_bays(h, json.load(open(bays_file))['bays'])
     for key, items in h.tiles.items():
         for e in items:
             e.pop('_atco', None)
@@ -213,7 +235,7 @@ def main(src, out, transit_file=None, tfl_file=None):
 
 if __name__ == '__main__':
     args, opts = [a for a in sys.argv[1:] if not a.startswith('--')], {}
-    for flag in ('--transit', '--tfl'):
+    for flag in ('--transit', '--tfl', '--bays'):
         if flag in sys.argv:
             v = sys.argv[sys.argv.index(flag) + 1]
             opts[flag[2:] + '_file'] = v

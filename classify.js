@@ -152,7 +152,7 @@ function fromOsm(e) {
     name: kind && !t.name ? KIND[kind][0] : t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
-    notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
+    notes: [e.info, t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
     checked: t['check_date:wheelchair'] || t.check_date || t['survey:date'] || '',
     mz: kind === 'bus' || kind === 'coach' ? 16 : kind ? 13 : t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
     spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
