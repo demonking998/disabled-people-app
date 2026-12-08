@@ -261,5 +261,8 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .pc-tt thead th{color:var(--muted);font-size:.85rem;font-weight:700}
 .pc-tt tbody th{font-weight:400}
 .pc-tt tr.today{background:var(--tint)}
+.pc-ta ul{margin:0;padding-left:20px;line-height:1.5}
+.pc-ta li{margin:2px 0}
+.warn{color:#a50e0e;background:#fce8e6;border-radius:8px;padding:8px 10px;font-weight:700;margin:8px 0 0}
 .pc-tt tr.today th,.pc-tt tr.today td{font-weight:700;color:var(--blue-ink)}
 .list .sub.tt{color:var(--ink)}

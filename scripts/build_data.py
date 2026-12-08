@@ -5,7 +5,8 @@ Usage:
   pip install osmium
   curl -o uk.osm.pbf https://download.openstreetmap.fr/extracts/europe/united_kingdom-latest.osm.pbf
   python3 scripts/build_transit.py itm_all_gtfs.zip transit.json      # optional: bus times, see that script
-  python3 scripts/build_data.py uk.osm.pbf data/osm [transit.json]
+  python3 scripts/build_tfl.py tfl-stationdata-detailed.zip tfl.json  # optional: TfL station access, see that script
+  python3 scripts/build_data.py uk.osm.pbf data/osm [--transit transit.json] [--tfl tfl.json]
 
 Writes data/osm/index.json (list of tile keys + build date) and one
 data/osm/<lat>_<lon>.json per 0.1 x 0.1 degree tile, each a list of
@@ -72,6 +73,8 @@ class H(osmium.SimpleHandler):
         if tags.get('highway') == 'bus_stop':
             for k in ('public_transport', 'bus'):
                 tags.pop(k, None)
+        if atco:
+            e['_atco'] = [atco]   # to find the station's TfL access facts; dropped before writing
         if atco in self.transit:
             e['tt'] = self.transit[atco][3:]
             self.used.add(atco)
@@ -130,7 +133,35 @@ def merge_tt(a, b):
     return out
 
 
-def main(src, out, transit_file=None):
+def add_tfl(tiles, stations):
+    """Put TfL's step-free facts on the station pins: the pin that holds one of the station's platform codes,
+    or a station of the same name within 400 m."""
+    by_atco = {a: s for s in stations for a in s['atco']}
+    grid = {}
+    for s in stations:
+        grid.setdefault((round(s['lat'], 2), round(s['lon'], 2)), []).append(s)
+    n = 0
+    for items in tiles.values():
+        for e in items:
+            t = e['tags']
+            if not (t.get('railway') in ('station', 'halt', 'tram_stop') or t.get('public_transport') == 'station') or 'name' not in t:
+                continue
+            s = next((by_atco[a] for a in e.get('_atco', ()) if a in by_atco), None)
+            if not s:
+                name = station_name(t['name'])
+                for dl in (-0.01, 0, 0.01):
+                    for dn in (-0.01, 0, 0.01):
+                        for c in grid.get((round(e['lat'] + dl, 2), round(e['lon'] + dn, 2)), []):
+                            d = math.hypot(c['lat'] - e['lat'], (c['lon'] - e['lon']) * math.cos(math.radians(e['lat']))) * 111_000
+                            if d <= 400 and station_name(c['name']) == name:
+                                s = c
+            if s:
+                e['ta'] = {k: v for k, v in s.items() if k not in ('lat', 'lon', 'atco', 'name')}
+                n += 1
+    print(f'TfL step-free facts on {n} station pins ({len(stations)} TfL stations)')
+
+
+def main(src, out, transit_file=None, tfl_file=None):
     tj = json.load(open(transit_file)) if transit_file else {}
     transit, transit_date = tj.get('stops', {}), tj.get('built', '')
     os.makedirs(out, exist_ok=True)
@@ -150,6 +181,7 @@ def main(src, out, transit_file=None):
         twin = h.same_stop(r[0], r[1], r[2], station='metro' in modes or 'tram' in modes)
         if twin:
             twin['tt'] = merge_tt(twin['tt'], r[3:]) if 'tt' in twin else r[3:]
+            twin.setdefault('_atco', []).append(atco)
             joined += 1
             continue
         tags = {'name': r[0], 'naptan:AtcoCode': atco}
@@ -167,7 +199,11 @@ def main(src, out, transit_file=None):
         extra += 1
     print(f'{matched} OpenStreetMap stops matched to timetables by stop code, {joined} by name and place; '
           f'{extra} more stops added from timetables')
+    if tfl_file:
+        add_tfl(h.tiles, json.load(open(tfl_file))['stations'])
     for key, items in h.tiles.items():
+        for e in items:
+            e.pop('_atco', None)
         with open(os.path.join(out, key + '.json'), 'w') as f:
             json.dump(items, f, separators=(',', ':'), ensure_ascii=False)
     with open(os.path.join(out, 'index.json'), 'w') as f:
@@ -176,4 +212,12 @@ def main(src, out, transit_file=None):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:4])
+    args, opts = [a for a in sys.argv[1:] if not a.startswith('--')], {}
+    for flag in ('--transit', '--tfl'):
+        if flag in sys.argv:
+            v = sys.argv[sys.argv.index(flag) + 1]
+            opts[flag[2:] + '_file'] = v
+            args.remove(v)
+    if len(args) > 2:          # old form: build_data.py pbf out transit.json
+        opts['transit_file'] = args.pop()
+    main(*args, **opts)

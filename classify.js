@@ -148,7 +148,7 @@ function fromOsm(e) {
     id: 'osm-' + e.type + '-' + e.id, src: 'osm', osmType: e.type, osmId: e.id, lat, lon, cats,
     kind, kindLabel: kind ? KIND[kind][0] : '', icon: kind ? KIND[kind][1] : '', tfac,
     stopRef: kind === 'bus' || kind === 'coach' ? ind : '', crs: t['ref:crs'] || '', operator: t.operator || t.network || '',
-    routes: e.tt?.[1] || (t.route_ref || '').replace(/;/g, ' '), tt: e.tt ? e.tt.slice(2) : null, modes: e.tt?.[0] || '',
+    routes: e.tt?.[1] || (t.route_ref || '').replace(/;/g, ' '), tt: e.tt ? e.tt.slice(2) : null, modes: e.tt?.[0] || '', ta: e.ta || null,
     name: kind && !t.name ? KIND[kind][0] : t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',

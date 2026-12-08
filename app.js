@@ -54,6 +54,37 @@ function ttCard(p) {
     ${rail}${!rows.length && !rail ? '<p class="hint">No timetable for this stop yet.</p>' : ''}
     ${p.feats.some(f => ['wheelchair', 'partial', 'nowc'].includes(f)) ? '' : '<p class="hint">Wheelchair access at this stop is not recorded yet.</p>'}</section>`;
 }
+// TfL's step-free facts for a London station (lifts, level boarding, ramps, toilets), and live lift faults.
+const howMany = (n, all) => n === all ? 'every platform' : `${n} of ${all} platforms`;
+function taCard(p) {
+  const a = p.ta;
+  if (!a) return '';
+  const li = [a.lifts ? `${a.lifts} lift${a.lifts > 1 ? 's' : ''} in the station` : 'No lifts in the station'];
+  if (a.level) li.push(`Level boarding (no step) at a marked point on ${howMany(a.level, a.plats)}`);
+  if (a.ramp) li.push(`Staff ramp onto the train on ${howMany(a.ramp, a.plats)}: ask staff`);
+  if (a.step != null || a.gap != null) li.push(`Step up to the train: up to ${a.step ?? '?'} mm; gap: up to ${a.gap ?? '?'} mm`);
+  const t = a.toilet;
+  if (t) li.push(t.acc ? `Accessible toilet${t.cp ? ' (Changing Places)' : ''}: ${t.where}${t.hours ? ', ' + t.hours.toLowerCase() : ''}${t.radar ? ' · RADAR key' : ''}` : `Toilets (not accessible): ${t.where}`);
+  if (a.bb) li.push(a.bb > 0 ? `${a.bb} Blue Badge parking spaces` : 'Blue Badge parking');
+  return `<section class="pc-tt pc-ta" aria-label="Step-free access"><h3>Step-free access</h3>
+    <ul>${li.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
+    <p id="d-lifts" class="hint" role="status">Checking for lift faults…</p>
+    <p class="hint">Powered by TfL Open Data.</p></section>`;
+}
+let liftCache = null;
+async function liveLifts(p) {
+  try {
+    if (!liftCache || Date.now() - liftCache.t > 120e3) liftCache = { t: Date.now(), d: await (await fetch('https://api.tfl.gov.uk/Disruptions/Lifts/v2/')).json() };
+    const el = $('#d-lifts');
+    if (selected !== p || !el) return;
+    const m = liftCache.d.filter(x => x.stationUniqueId === p.ta.id).map(x => x.message);
+    el.className = m.length ? 'warn' : 'hint';
+    el.textContent = m.length ? 'Lift fault now: ' + m.join(' ') : p.ta.lifts ? 'All lifts are working now (TfL live status).' : 'No lift faults reported.';
+  } catch {
+    const el = $('#d-lifts');
+    if (el) el.textContent = 'Live lift status is not available right now.';
+  }
+}
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
 
@@ -242,11 +273,12 @@ function select(p) {
       <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       ${edit}
     </div>
-    ${ttCard(p)}
+    ${ttCard(p)}${taCard(p)}
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
     ${info ? `<ul class="pc-info">${info}</ul>` : ''}
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
   d.hidden = false;
+  if (p.ta) liveLifts(p);
   $('#results').hidden = true;
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;

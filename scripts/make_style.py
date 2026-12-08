@@ -59,10 +59,31 @@ sat['sources'] = {
 layers = [{'id': 'background', 'type': 'background', 'paint': {'background-color': '#1d2a1d'}},
           {'id': 'imagery', 'type': 'raster', 'source': 'esri',
            'paint': {'raster-contrast': 0.15, 'raster-saturation': 0.1, 'raster-fade-duration': 150}}]
-# faint major roads when zoomed out, so towns are readable
+# Hybrid, like Google's: see-through road lines over the photos at every zoom (yellow main roads,
+# white streets, dashed footpaths), so you can match the photo to the street names.
+ROADS = [  # (layer kind, colour, zoom -> width)
+    ('motorway', 'rgba(255,200,80,.85)', [5, .6, 18, 8]),
+    ('trunk_primary', 'rgba(255,230,150,.75)', [8, .5, 18, 6.5]),
+    ('secondary_tertiary', 'rgba(255,255,255,.6)', [11, .4, 18, 5]),
+    ('link', 'rgba(255,255,255,.55)', [13, .4, 18, 3.5]),
+    ('minor', 'rgba(255,255,255,.5)', [13, .4, 18, 3.5]),
+    ('street', 'rgba(255,255,255,.5)', [13, .4, 18, 3.5]),
+    ('service_track', 'rgba(255,255,255,.4)', [15, .3, 18, 2]),
+    ('path_pedestrian', 'rgba(255,255,255,.7)', [15, .6, 18, 1.6]),
+]
 for l in src['layers']:
-    if l['id'] in ('road_motorway', 'road_trunk_primary'):
-        r = copy.deepcopy(l); r['paint']['line-color'] = 'rgba(255,214,102,.75)'; r['maxzoom'] = 13; layers.append(r)
+    if l['type'] != 'line' or not l['id'].startswith(('road_', 'bridge_')) or l['id'].endswith(('_casing', '_hatching')):
+        continue
+    kind = next((k for k in ROADS if l['id'].split('_', 1)[1] in (k[0], k[0] + '_link')), None)
+    if not kind:
+        continue
+    r = copy.deepcopy(l)
+    z0, w0, z1, w1 = kind[2]
+    r['minzoom'] = max(r.get('minzoom', 0), z0)
+    r['paint'] = {'line-color': kind[1], 'line-width': ['interpolate', ['exponential', 1.4], ['zoom'], z0, w0, z1, w1]}
+    if kind[0] == 'path_pedestrian':
+        r['paint']['line-dasharray'] = [1.5, 1.5]
+    layers.append(r)
 for l in src['layers']:
     if l['type'] != 'symbol' or 'shield' in l['id'] or 'one_way' in l['id']: continue
     r = copy.deepcopy(l)
