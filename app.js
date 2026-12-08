@@ -41,7 +41,7 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
 const streetLayer = hasGL && L.maplibreGL
-  ? L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR })
+  ? L.maplibreGL({ style: new URL('data/map-style.json', location.href).href, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR })
   : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
 // Real aerial photos (Esri World Imagery, free with attribution) with road and place-name labels on top.
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
@@ -63,13 +63,16 @@ function setBase(sat) {
   b.classList.toggle('to-map', sat);
 }
 $('#layers').addEventListener('click', () => setBase(!st.sat));
-setBase(st.sat !== false);   // real satellite photos by default
+setBase(!!st.sat);   // opens on the street map, like Google Maps; Satellite is one tap away
 
 const catOf = p => CAT[p.cats[0]] || CAT.other;
+// Google-Maps-like markers: small round category icons; the selected place gets a big red pin.
 const iconFor = (p, sel) => {
   const c = catOf(p);
-  return L.divIcon({ className: '', iconSize: [30, 40], iconAnchor: [15, 39],
-    html: `<div class="pin${p.src !== 'osm' ? ' mine' : ''}${sel ? ' sel' : ''}"><svg viewBox="0 0 30 40" width="30" height="40" aria-hidden="true"><path d="M15 39S28 25.5 28 15A13 13 0 0 0 2 15C2 25.5 15 39 15 39z" fill="${c.color}" stroke="#fff" stroke-width="2"/></svg><span class="ms" aria-hidden="true">${c.icon}</span></div>` });
+  if (sel) return L.divIcon({ className: '', iconSize: [36, 50], iconAnchor: [18, 49],
+    html: `<div class="pin sel"><svg viewBox="0 0 30 40" width="36" height="50" aria-hidden="true"><path d="M15 39S28 25.5 28 15A13 13 0 0 0 2 15C2 25.5 15 39 15 39z" fill="#ea4335" stroke="#b31412" stroke-width="1.2"/><circle cx="15" cy="15" r="5" fill="#b31412"/></svg></div>` });
+  return L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13],
+    html: `<div class="poi${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></div>` });
 };
 // One-line access summary, like the rating line in Google Maps.
 function access(p) {
