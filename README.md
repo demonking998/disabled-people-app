@@ -42,6 +42,29 @@ Categories and features are listed at the top of `app.js` (`CATS`, `FEATS`).
 It is plain static files. Locally: `python3 -m http.server`, open http://localhost:8000.
 Publish free on GitHub Pages or Netlify. GPS needs **https**.
 
+## Phone and tablet apps
+
+The same app runs as an installed app on Android and on iPhone / iPad (Capacitor). All places and
+timetables are built into the app, so they work without internet; the map pictures still need a connection.
+Needs Node 24 or newer.
+
+    npm install
+    npm run www                  # copies the app into www/
+
+Android (needs Android Studio, or the Android SDK with its licence accepted):
+
+    npx cap sync android && cd android && ./gradlew assembleDebug
+    # -> android/app/build/outputs/apk/debug/app-debug.apk, install on a phone or tablet
+
+iPhone and iPad (needs a Mac with Xcode):
+
+    npx cap sync ios && npx cap open ios
+    # in Xcode: choose your Apple ID under Signing & Capabilities, pick your iPhone or iPad, press Run.
+    # The App Store needs the Apple Developer Program.
+
+The app id is `uk.accessmap.app`; change it in capacitor.config.json (and in Xcode / android/app/build.gradle)
+before publishing if that name is taken.
+
 ## Before going big
 - The free OpenStreetMap map-picture (tile) server is for light use. For many users,
   switch to a paid tile provider (e.g. MapTiler or Stadia Maps).
