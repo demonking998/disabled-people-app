@@ -44,3 +44,32 @@ for l in s['layers']:
 s['name'] = 'Access Map (Google-like)'
 json.dump(s, open('data/map-style.json', 'w'), separators=(',', ':'))
 print('wrote data/map-style.json')
+
+# ---- Satellite "hybrid" style: real aerial photos with white labels on top, like Google's satellite view.
+import copy
+src = json.load(open(sys.argv[1]))
+sat = {k: v for k, v in src.items() if k != 'layers'}
+sat['name'] = 'Access Map satellite'
+sat['sources'] = {
+    'esri': {'type': 'raster', 'tileSize': 256, 'maxzoom': 19,
+             'tiles': ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+             },
+    'openmaptiles': src['sources']['openmaptiles'],
+}
+layers = [{'id': 'background', 'type': 'background', 'paint': {'background-color': '#1d2a1d'}},
+          {'id': 'imagery', 'type': 'raster', 'source': 'esri'}]
+# faint major roads when zoomed out, so towns are readable
+for l in src['layers']:
+    if l['id'] in ('road_motorway', 'road_trunk_primary'):
+        r = copy.deepcopy(l); r['paint']['line-color'] = 'rgba(255,214,102,.75)'; r['maxzoom'] = 13; layers.append(r)
+for l in src['layers']:
+    if l['type'] != 'symbol' or 'shield' in l['id'] or 'one_way' in l['id']: continue
+    r = copy.deepcopy(l)
+    p = r.setdefault('paint', {})
+    p.update({'text-color': '#ffffff', 'text-halo-color': 'rgba(0,0,0,.8)', 'text-halo-width': 1.6, 'text-halo-blur': 0.5})
+    if r['id'].startswith('highway-name'):
+        r.setdefault('layout', {})['text-size'] = ['interpolate', ['linear'], ['zoom'], 13, 12, 18, 16]
+    layers.append(r)
+sat['layers'] = layers
+json.dump(sat, open('data/map-style-sat.json', 'w'), separators=(',', ':'))
+print('wrote data/map-style-sat.json')

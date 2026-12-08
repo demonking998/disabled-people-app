@@ -222,3 +222,30 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .poi.mine{border-color:#fbbc04}
 .pin.sel{width:36px;height:50px;transform:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
 .pin.sel .ms{left:8px;top:7px;font-size:20px;color:#fff}
+
+/* Satellite labels / scale bar */
+.leaflet-control-scale-line{background:rgba(255,255,255,.75);border-color:#3c4043;color:#202124;font-weight:700}
+.layers2,.tabs{display:none}
+
+/* ===== Phones: full-screen map with a bottom tab bar, like the Google Maps app ===== */
+@media (max-width:760px){
+  :root{--nav:68px}
+  body[data-sheet=closed]{--sheet:0px}
+  body[data-sheet=closed] .panel{box-shadow:none;border-top:0;overflow:hidden}
+  .panel{bottom:var(--nav)}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;z-index:1150;left:0;right:0;bottom:0;height:calc(var(--nav) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:#fff;box-shadow:0 -1px 4px rgba(10,40,120,.15)}
+  .tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;font-size:.8rem;color:var(--muted);cursor:pointer}
+  .tabs .pill{width:60px;height:30px;border-radius:15px;display:grid;place-items:center}
+  .tabs button[aria-current] {color:var(--ink)}
+  .tabs button[aria-current] .pill{background:#d3e3fd;color:var(--blue)}
+  .layers{display:none}
+  .layers2{display:grid;place-items:center;position:fixed;z-index:1050;right:12px;top:calc(132px + env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:0;background:#d3e3fd;color:#0b3d91;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer}
+  .layers2[aria-pressed=true]{background:#fff;color:var(--blue)}
+  .fabs{bottom:calc(var(--sheet) + var(--nav) + 14px);right:12px}
+  #add{display:none}
+  #locate{width:56px;height:56px;border-radius:16px;background:#fff;color:var(--blue);border:0;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .leaflet-bottom{bottom:calc(var(--sheet) + var(--nav))}
+  .banner{bottom:calc(var(--sheet) + var(--nav) + 12px)}
+  .card{max-height:calc(100vh - var(--sheet) - var(--nav) - 140px)}
+  .chip{box-shadow:0 1px 4px rgba(0,0,0,.3)}
+}

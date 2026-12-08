@@ -40,30 +40,39 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Falls back to standard OpenStreetMap tiles where the device cannot draw vector maps (no WebGL).
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
-const streetLayer = hasGL && L.maplibreGL
-  ? L.maplibreGL({ style: new URL('data/map-style.json', location.href).href, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR })
-  : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
-// Real aerial photos (Esri World Imagery, free with attribution) with road and place-name labels on top.
+const STYLE = { map: new URL('data/map-style.json', location.href).href, sat: new URL('data/map-style-sat.json', location.href).href };
+const ESRI_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
+st.sat = st.sat !== false;   // opens on real satellite photos with labels, like Google Maps' satellite view
+// With WebGL: one MapLibre map that switches between the street style and the satellite style.
+const glLayer = hasGL && L.maplibreGL
+  ? L.maplibreGL({ style: st.sat ? STYLE.sat : STYLE.map, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR }).addTo(map)
+  : null;
+// Without WebGL: plain raster tiles.
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-const satLayer = L.layerGroup([
-  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics' }),
-  L.tileLayer(ESRI + 'Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, opacity: .85 }),
-  L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }),
+const streetLayer = glLayer ? null : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
+const satLayer = glLayer ? null : L.layerGroup([
+  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }),
+  L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR }),
 ]);
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null;
 const markers = new Map();
+let baseShown = null;
 function setBase(sat) {
   st.sat = sat; save(st);
-  if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
-  const b = $('#layers');
-  b.setAttribute('aria-pressed', sat);
-  b.querySelector('.lbl').textContent = sat ? 'Map' : 'Satellite';
-  b.setAttribute('aria-label', sat ? 'Show the street map' : 'Show satellite photos');
-  b.classList.toggle('to-map', sat);
+  if (glLayer) { if (baseShown !== null) glLayer.getMaplibreMap().setStyle(sat ? STYLE.sat : STYLE.map); }
+  else if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
+  if (baseShown !== sat) { map.attributionControl[sat ? 'addAttribution' : 'removeAttribution'](ESRI_ATTR); baseShown = sat; }
+  for (const b of document.querySelectorAll('.layers, #layers2')) {
+    b.setAttribute('aria-pressed', sat);
+    b.setAttribute('aria-label', sat ? 'Show the street map' : 'Show satellite photos');
+  }
+  $('#layers .lbl').textContent = sat ? 'Map' : 'Satellite';
+  $('#layers').classList.toggle('to-map', sat);
 }
 $('#layers').addEventListener('click', () => setBase(!st.sat));
-setBase(!!st.sat);   // opens on the street map, like Google Maps; Satellite is one tap away
+$('#layers2').addEventListener('click', () => setBase(!st.sat));
+setBase(st.sat);
 
 const catOf = p => CAT[p.cats[0]] || CAT.other;
 // Google-Maps-like markers: small round category icons; the selected place gets a big red pin.
@@ -88,6 +97,7 @@ function access(p) {
 }
 function setSheet(s) {
   document.body.dataset.sheet = s;
+  setTab(s === 'closed' ? 'explore' : 'nearby');
   $('#handle').setAttribute('aria-label', s === 'full' ? 'Show less of the list' : 'Show more of the list');
 }
 
@@ -199,7 +209,7 @@ function select(p) {
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
   d.hidden = false;
   $('#results').hidden = true;
-  if (document.body.dataset.sheet === 'peek') setSheet('half');
+  if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
   d.querySelector('h2').focus({ preventScroll: true });
 }
@@ -355,7 +365,7 @@ async function nearMe(ll) {
   if (!near.length) { map.setView(ll, 15); if (st.blc) return; say('No accessible places found near you with these filters. Try turning some filters off.'); return; }
   map.fitBounds(L.latLngBounds([ll, ...near.map(([p]) => [p.lat, p.lon])]), { padding: [60, 60], maxZoom: 17 });
   if (map.getZoom() < 15) map.setView(ll, 15);
-  if (document.body.dataset.sheet === 'peek') setSheet('half');
+  if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
 }
 
 // ---------- Add / edit own places ----------
@@ -438,7 +448,7 @@ function toggleFilters(open) {
 }
 $('#filters').addEventListener('click', () => toggleFilters($('#filterbox').hidden));
 $('#fb-close').addEventListener('click', () => toggleFilters(false));
-$('#handle').addEventListener('click', () => setSheet({ peek: 'half', half: 'full', full: 'peek' }[document.body.dataset.sheet] || 'half'));
+$('#handle').addEventListener('click', () => setSheet({ closed: 'half', peek: 'half', half: 'full', full: 'closed' }[document.body.dataset.sheet] || 'half'));
 document.addEventListener('keydown', e => {
   if (e.key !== 'Escape') return;
   if (!$('#filterbox').hidden) toggleFilters(false);
@@ -536,4 +546,33 @@ fetch('data/places.json').then(r => r.ok ? r.json() : []).then(arr => {
 }).catch(() => render());
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// ---------- Phone tab bar (Explore / Nearby / Contribute / Filters) ----------
+function setTab(t) {
+  for (const b of document.querySelectorAll('#tabs button')) b.toggleAttribute('aria-current', b.dataset.tab === t);
+  for (const b of document.querySelectorAll('#tabs button[aria-current]')) b.setAttribute('aria-current', 'page');
+}
+$('#tabs').addEventListener('click', e => {
+  const t = e.target.closest('button')?.dataset.tab;
+  if (!t) return;
+  if (t === 'explore') { if (!$('#filterbox').hidden) toggleFilters(false); if (selected) closeDetail(); setSheet('closed'); }
+  else if (t === 'nearby') { if (selected) closeDetail(); if (me) setSheet('half'); else locate(); }
+  else if (t === 'add') $('#add').click();
+  else if (t === 'filters') $('#filters').click();
+});
+
+// ---------- Voice search (where the browser supports it) ----------
+const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (Speech) {
+  $('#mic').hidden = false;
+  $('#mic').addEventListener('click', () => {
+    const r = new Speech();
+    r.lang = 'en-GB'; r.interimResults = false;
+    say('Listening… say a UK town, place or postcode.');
+    r.onresult = e => { const q = e.results[0][0].transcript; $('#q').value = q; search(q); };
+    r.onerror = () => say('Voice search did not work. Try typing instead.');
+    r.start();
+  });
+}
+L.control.scale({ position: 'bottomleft', maxWidth: 100 }).addTo(map);
 }
