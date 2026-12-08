@@ -80,9 +80,15 @@
     <label><input type="checkbox" id="s-mine" checked> Places and events added in this app</label>
   </fieldset>
   <fieldset>
-    <legend>Google accessibility info (optional)</legend>
-    <p class="hint">Shows Google's details on place cards: wheelchair entrance, accessible toilet, parking and seating. Needs a Google Maps Platform key with "Places API (New)" switched on. Google charges after a free monthly allowance.</p>
+    <legend>Google key (optional)</legend>
+    <p class="hint">With your own Google Maps Platform key:</p>
+    <ul class="hint">
+      <li>place cards show Google's accessibility details: wheelchair entrance, accessible toilet, parking and seating (switch on "Places API (New)" for the key);</li>
+      <li>satellite view uses Google's sharper photos (switch on "Map Tiles API" for the key).</li>
+    </ul>
+    <p class="hint">Google charges after a free monthly allowance.</p>
     <label class="sel">Key <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google key"></label>
+    <p class="hint" id="gsat-status" role="status"></p>
   </fieldset>
   <div class="row">
     <button class="btn" type="button" id="export">Download my places</button>

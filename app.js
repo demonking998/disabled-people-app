@@ -167,9 +167,15 @@ const ESRI_ATTR = 'Imagery &copy; Esri, Vantor, Earthstar Geographics';
 const SAT_MAX_ZOOM = 19;
 st.sat = st.sat !== false;   // opens on real satellite photos with labels, like Google Maps' satellite view
 // With WebGL: one MapLibre map that switches between the street style and the satellite style.
+// With a Google key, satellite view waits for Google's photos instead of loading Esri's first.
+const BLANK = { version: 8, sources: {}, layers: [] };
 const glLayer = hasGL && L.maplibreGL
-  ? L.maplibreGL({ style: st.sat ? STYLE.sat : STYLE.map, attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> ' + OSM_ATTR }).addTo(map)
+  ? L.maplibreGL({ style: st.sat ? (googleKey() ? BLANK : STYLE.sat) : STYLE.map })
   : null;
+if (glLayer) {   // fixed street-data credits (the plugin would read them from the first style, which may be BLANK)
+  glLayer.getAttribution = () => '<a href="https://openfreemap.org">OpenFreeMap</a> <a href="https://www.openmaptiles.org/">&copy; OpenMapTiles</a> Data from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
+  glLayer.addTo(map);
+}
 // Without WebGL: plain raster tiles.
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
 const CLARITY = 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
@@ -181,13 +187,87 @@ const satLayer = glLayer ? null : L.layerGroup([
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null;
 const markers = new Map();
+// Optional: Google's satellite photos, much sharper in UK towns, with the same Google key as the
+// accessibility info ("Map Tiles API" switched on for it). Google's rules: show the Google Maps logo
+// and Google's own photo credits with the photos, and don't store them (the app never does).
+const GSAT = 'accessmap-gsat';
+let gsat = null, gsatMsg = '';   // the Google session in use; what Filters says about it
+async function googleSatStyle() {
+  const key = googleKey();
+  if (!key) return null;
+  try {
+    let s = null;
+    try { s = JSON.parse(localStorage.getItem(GSAT)); } catch {}
+    if (!s || s.key !== key || s.expiry * 1000 < Date.now() + 864e5) {   // a session lasts two weeks
+      const r = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(key), {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mapType: 'satellite', language: 'en-GB', region: 'GB' }) });
+      if (!r.ok) throw new Error('Google said ' + r.status);
+      const j = await r.json();
+      s = { key, session: j.session, expiry: +j.expiry || Date.now() / 1000 + 7 * 86400 };
+      try { localStorage.setItem(GSAT, JSON.stringify(s)); } catch {}
+    }
+    const style = await (await fetch(STYLE.sat)).json();
+    style.sources.esri = { type: 'raster', tileSize: style.sources.esri.tileSize, maxzoom: 20,
+      tiles: [`https://tile.googleapis.com/v1/2dtiles/{z}/{x}/{y}?session=${encodeURIComponent(s.session)}&key=${encodeURIComponent(key)}`] };
+    gsatMsg = 'Satellite view is using Google Maps photos.';
+    return { style, s };
+  } catch {
+    gsatMsg = 'Google did not give satellite photos for this key, so the free Esri photos are shown. To use Google\'s photos, switch on "Map Tiles API" for the key.';
+    return null;
+  }
+}
+// Google Maps logo and Google's photo credits, bottom left, apart from the other map credits.
+const gBadge = L.control({ position: 'bottomleft' });
+gBadge.onAdd = () => L.DomUtil.create('div', 'gbadge');
+gBadge.addTo(map);
+gBadge.getContainer().hidden = true;
+gBadge.getContainer().innerHTML = '<img src="vendor/google-maps-logo.png" alt="Google Maps" height="18"><span></span>';
+let creditTimer = 0;
+function googleCredits() {   // Google's credits change with the place shown; also tells how far its photos zoom
+  clearTimeout(creditTimer);
+  if (!gsat || !st.sat) return;
+  creditTimer = setTimeout(async () => {
+    const b = map.getBounds(), c = map.getCenter(), f = n => n.toFixed(5);
+    try {
+      const r = await fetch(`https://tile.googleapis.com/tile/v1/viewport?session=${encodeURIComponent(gsat.session)}&key=${encodeURIComponent(gsat.key)}` +
+        `&zoom=${Math.round(map.getZoom())}&north=${f(Math.min(b.getNorth(), 89))}&south=${f(Math.max(b.getSouth(), -89))}&east=${f(b.getEast())}&west=${f(b.getWest())}`);
+      if (!r.ok || !gsat) return;
+      const j = await r.json();
+      gBadge.getContainer().querySelector('span').textContent = j.copyright || '';
+      const top = (j.maxZoomRects || []).filter(q => c.lat <= q.north && c.lat >= q.south && c.lng <= q.east && c.lng >= q.west)
+        .reduce((a, q) => Math.max(a, q.maxZoom), 0);
+      if (top && st.sat) map.setMaxZoom(Math.min(20, Math.max(SAT_MAX_ZOOM, top + 1)));
+    } catch {}
+  }, 500);
+}
+map.on('moveend', googleCredits);
+let imgAttr = '', styleReq = 0;
+function useImagery(google) {   // which photos are on: Google's, Esri's (google false) or none (street map)
+  gsat = google || null;
+  const a = st.sat && !google ? ESRI_ATTR : '';
+  if (a !== imgAttr) { if (imgAttr) map.attributionControl.removeAttribution(imgAttr); if (a) map.attributionControl.addAttribution(a); imgAttr = a; }
+  gBadge.getContainer().hidden = !gsat;
+  map.setMaxZoom(st.sat ? (gsat ? 20 : SAT_MAX_ZOOM) : 20);   // zooms out a step if needed
+  if ($('#gsat-status')) $('#gsat-status').textContent = googleKey() ? gsatMsg : '';
+  googleCredits();
+}
 let baseShown = null;
 function setBase(sat) {
   st.sat = sat; save(st);
-  map.setMaxZoom(sat ? SAT_MAX_ZOOM : 20);   // zooms out a step if needed
-  if (glLayer) { if (baseShown !== null) glLayer.getMaplibreMap().setStyle(sat ? STYLE.sat : STYLE.map); }
-  else if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
-  if (baseShown !== sat) { map.attributionControl[sat ? 'addAttribution' : 'removeAttribution'](ESRI_ATTR); baseShown = sat; }
+  if (glLayer) {
+    const gl = glLayer.getMaplibreMap(), n = ++styleReq;
+    if (sat && googleKey()) {
+      googleSatStyle().then(g => { if (n !== styleReq) return; gl.setStyle(g ? g.style : STYLE.sat); useImagery(g && g.s); });
+    } else {
+      if (baseShown !== null) gl.setStyle(sat ? STYLE.sat : STYLE.map);
+      useImagery(null);
+    }
+  } else {
+    if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
+    useImagery(null);
+  }
+  baseShown = sat;
   for (const b of document.querySelectorAll('.layers, #layers2')) {
     b.setAttribute('aria-pressed', sat);
     b.setAttribute('aria-label', sat ? 'Show the street map' : 'Show satellite photos');
@@ -604,7 +684,12 @@ $('#blcchip').setAttribute('aria-pressed', !!st.blc);
 $('#blcchip').addEventListener('click', () => { st.blc = !st.blc; save(st); $('#blcchip').setAttribute('aria-pressed', st.blc); render(); });
 $('#wcchip').addEventListener('click', () => setWc(!$('#f-wc').checked));
 $('#gkey').value = (() => { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } })();
-$('#gkey').addEventListener('change', e => { try { e.target.value.trim() ? localStorage.setItem(GKEY, e.target.value.trim()) : localStorage.removeItem(GKEY); } catch {} gCache.clear(); });
+$('#gkey').addEventListener('change', e => {
+  try { e.target.value.trim() ? localStorage.setItem(GKEY, e.target.value.trim()) : localStorage.removeItem(GKEY); localStorage.removeItem(GSAT); } catch {}
+  gCache.clear();
+  gsatMsg = '';
+  setBase(st.sat);   // switches the satellite photos to Google's, or back to Esri's
+});
 for (const id of ['#f-ver', '#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('[data-cat]');

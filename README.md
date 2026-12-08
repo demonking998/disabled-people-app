@@ -50,6 +50,13 @@ Categories and features are listed at the top of `app.js` (`CATS`, `FEATS`).
 It is plain static files. Locally: `python3 -m http.server`, open http://localhost:8000.
 Publish free on GitHub Pages or Netlify. GPS needs **https**.
 
+## Map photos
+Satellite view uses Esri World Imagery "Clarity" (free, no key): sharp to zoom 18, so satellite zoom stops at 19.
+With a Google key that has **Map Tiles API** switched on (Filters, or `config.js`), satellite view uses
+Google's photos instead, usually sharper in UK towns, to zoom 20. The Google Maps logo and Google's photo
+credits then show bottom left, as Google's rules require, and the photos are never stored. Google charges
+after a free monthly allowance. If Google refuses the key, the app goes back to Esri's photos.
+
 ## Phone and tablet apps
 
 The same app runs as an installed app on Android and on iPhone / iPad (Capacitor). All places and

@@ -30,6 +30,11 @@ button,input,select,textarea{font:inherit;color:inherit}
 #map{position:fixed;inset:0;background:#e8eaed}
 .leaflet-container{font:inherit}
 .leaflet-control-attribution{font-size:11px}
+/* Google Maps logo with Google's photo credits beside it, on a line of their own above the other map credits */
+.gbadge{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:10px 10px 24px 10px!important;pointer-events:none;max-width:calc(100vw - 90px)}
+.gbadge[hidden]{display:none}
+.gbadge img{height:18px;width:auto}
+.gbadge span{font-size:11px;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000;line-height:1.2}
 .leaflet-bottom.leaflet-right{margin-bottom:0}
 
 /* Search bar and chips */
@@ -109,6 +114,7 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue);flex:none}
 .row.end{justify-content:flex-end}
 .row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
 .hint{color:var(--muted);font-size:.9rem;margin:8px 0 0}
+ul.hint{padding-left:1.2em}
 .btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 18px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--blue-ink);cursor:pointer;font-weight:700;text-decoration:none}
 .btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
 .btn.small{min-height:38px;padding:4px 14px}
