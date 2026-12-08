@@ -249,3 +249,17 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
   .card{max-height:calc(100vh - var(--sheet) - var(--nav) - 140px)}
   .chip{box-shadow:0 1px 4px rgba(0,0,0,.3)}
 }
+
+/* Public transport times on the place card */
+.pc-tt{padding:12px 20px 14px;border-bottom:1px solid var(--line)}
+.pc-tt h3{margin:0 0 8px;font-size:1.05rem}
+.pc-tt .routes{margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pc-tt .routes>span:first-child{font-weight:700;margin-right:2px}
+.rt{display:inline-block;min-width:30px;text-align:center;padding:2px 8px;border-radius:6px;background:var(--blue);color:#fff;font-weight:700;font-size:.9rem}
+.pc-tt table{width:100%;border-collapse:collapse;font-size:1rem}
+.pc-tt th,.pc-tt td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+.pc-tt thead th{color:var(--muted);font-size:.85rem;font-weight:700}
+.pc-tt tbody th{font-weight:400}
+.pc-tt tr.today{background:var(--tint)}
+.pc-tt tr.today th,.pc-tt tr.today td{font-weight:700;color:var(--blue-ink)}
+.list .sub.tt{color:var(--ink)}

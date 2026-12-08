@@ -20,6 +20,39 @@ const safeUrl = u => { try { const x = new URL(/^https?:\/\//i.test(u) ? u : 'ht
 const say = t => { $('#status').textContent = t; };
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
+// ---------- Public transport times ----------
+const DAYS = ['Mon–Fri', 'Saturday', 'Sunday'];
+const dayIdx = () => { const d = new Date().getDay(); return d === 0 ? 2 : d === 6 ? 1 : 0; };
+const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + (m >= 1440 ? ' (after midnight)' : '');
+const plural = v => ({ bus: 'buses', coach: 'coaches' }[v] || v + 's');
+const vehicle = p => /tram|metro/.test(p.modes) || p.kind === 'tram' ? 'tram' : p.kind === 'ferry' ? 'boat' : p.kind === 'coach' ? 'coach' : 'bus';
+function ttLine(p) {
+  const r = p.routes ? (p.routes.split(' ').length > 6 ? p.routes.split(' ').slice(0, 6).join(', ') + '…' : p.routes.split(' ').join(', ')) : '';
+  if (!p.tt) return [r && 'Routes ' + r, p.kind === 'rail' || p.kind === 'subway' ? 'Tap for live departures' : ''].filter(Boolean).join(' · ');
+  const i = dayIdx(), f = p.tt[i * 2], l = p.tt[i * 2 + 1];
+  const today = f === -2 ? 'Runs all night' : f < 0 ? `No ${plural(vehicle(p))} today` : `Today ${hhmm(f).slice(0, 5)} – ${hhmm(l).slice(0, 5)}`;
+  return [r && 'Routes ' + r, today].filter(Boolean).join(' · ');
+}
+function ttCard(p) {
+  if (!p.kind) return '';
+  const v = vehicle(p), rows = [];
+  if (p.tt) {
+    for (let i = 0; i < 3; i++) {
+      const f = p.tt[i * 2], l = p.tt[i * 2 + 1];
+      rows.push(`<tr${i === dayIdx() ? ' class="today"' : ''}><th scope="row">${DAYS[i]}${i === dayIdx() ? ' (today)' : ''}</th>${f === -2 ? '<td colspan="2">Runs all night (24 hours)</td>' : f < 0 ? `<td colspan="2">No ${plural(v)}</td>` : `<td>${hhmm(f)}</td><td>${hhmm(l)}</td>`}</tr>`);
+    }
+  }
+  const routes = p.routes ? `<p class="routes"><span>Routes:</span> ${p.routes.split(' ').map(r => `<span class="rt">${esc(r)}</span>`).join(' ')}</p>` : '';
+  const rail = (p.kind === 'rail' || p.kind === 'subway') && p.crs
+    ? `<p class="row"><a class="btn small primary" href="https://www.nationalrail.co.uk/live-trains/departures/${esc(p.crs)}/" target="_blank" rel="noopener">Live departures</a>
+       <a class="btn small" href="https://www.nationalrail.co.uk/stations/${esc(p.crs)}/" target="_blank" rel="noopener">Station access &amp; opening times</a></p>` : '';
+  const title = p.tt ? `First and last ${v} from here` : p.kind === 'rail' ? 'Trains' : p.kind === 'subway' ? 'Underground' : 'Services';
+  return `<section class="pc-tt" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${routes}
+    ${rows.length ? `<table><thead><tr><th></th><th scope="col">First</th><th scope="col">Last</th></tr></thead><tbody>${rows.join('')}</tbody></table>
+    <p class="hint">From the national bus timetable (Bus Open Data Service, DfT), week of ${esc(ttDate || dataDate)}. Times can change; check before you travel.</p>` : ''}
+    ${rail}${!rows.length && !rail ? '<p class="hint">No timetable for this stop yet.</p>' : ''}
+    ${p.feats.some(f => ['wheelchair', 'partial', 'nowc'].includes(f)) ? '' : '<p class="hint">Wheelchair access at this stop is not recorded yet.</p>'}</section>`;
+}
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
 
@@ -81,7 +114,7 @@ const iconFor = (p, sel) => {
   if (sel) return L.divIcon({ className: '', iconSize: [36, 50], iconAnchor: [18, 49],
     html: `<div class="pin sel"><svg viewBox="0 0 30 40" width="36" height="50" aria-hidden="true"><path d="M15 39S28 25.5 28 15A13 13 0 0 0 2 15C2 25.5 15 39 15 39z" fill="#ea4335" stroke="#b31412" stroke-width="1.2"/><circle cx="15" cy="15" r="5" fill="#b31412"/></svg></div>` });
   return L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13],
-    html: `<div class="poi${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></div>` });
+    html: `<div class="poi${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${p.icon || c.icon}</span></div>` });
 };
 // One-line access summary, like the rating line in Google Maps.
 function access(p) {
@@ -152,16 +185,17 @@ function render() {
     const c = catOf(p), ac = access(p);
     return `<li><button type="button" data-id="${esc(p.id)}"><span>
       <span class="nm">${esc(p.name)}</span>
-      <span class="sub">${esc(c.label)} · ${fmtDist(p._d)}</span>
+      <span class="sub">${esc(p.kindLabel || c.label)}${p.stopRef ? ' ' + esc(p.stopRef) : ''} · ${fmtDist(p._d)}</span>
+      ${p.kind ? `<span class="sub tt">${esc(ttLine(p))}</span>` : ''}
       ${p.start ? `<span class="sub">${esc(when(p))}</span>` : ''}
       ${p.feats.includes('bluelight') ? '<span class="sub blc">Blue Light Card discount</span>' : ''}
       ${ac ? `<span class="acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</span>` : ''}
-      </span><span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${c.icon}</span></span></button></li>`;
+      </span><span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${p.icon || c.icon}</span></span></button></li>`;
   }).join('');
   if (!ctrl) {
     if (st.blc && !inView.length) say('No Blue Light Card places added in this area yet. When you know a place that takes the card, add it with the add-place button and tick “Blue Light Card discount”.');
     else if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
-    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + (me && inView[0] ? ` Nearest: ${inView[0].name}, ${fmtDist(inView[0]._d)} away.` : '') + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
+    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + ((n => me && n ? ` Nearest: ${n.name}, ${fmtDist(n._d)} away.` : '')(inView.find(p => p.kind !== 'bus' && p.kind !== 'coach'))) + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
 function renderChips(counts = {}) {
@@ -175,24 +209,26 @@ function select(p) {
   if (prev && markers.has(prev.id)) markers.get(prev.id).setIcon(iconFor(prev, false));
   if (markers.has(p.id)) markers.get(p.id).setIcon(iconFor(p, true)).setZIndexOffset(1000);
   const c = catOf(p), ac = access(p);
-  const cats = p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
+  const cats = p.kind ? p.kindLabel + (p.stopRef ? ' ' + p.stopRef : '') : p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
   const dist = fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? ' away' : ' from map centre');
   const feats = p.feats.filter(f => !['wheelchair', 'partial', 'nowc', 'unknown'].includes(f) || !ac)
-    .map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? (f === 'nowc' ? 'bad' : 'part') : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('');
+    .map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? (f === 'nowc' ? 'bad' : 'part') : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('')
+    + (p.tfac || []).map(f => `<li class="badge ok">${esc(f)}</li>`).join('');
   const web = safeUrl(p.website), tel = p.phone.replace(/[^\d+]/g, '');
   const info = [
     ['event', p.start ? esc(when(p)) : ''], ['location_on', esc(p.address)], ['schedule', esc(p.hours)],
     ['call', p.phone ? `<a href="tel:${esc(tel)}">${esc(p.phone)}</a>` : ''],
     ['language', web ? `<a href="${esc(web)}" target="_blank" rel="noopener">${esc(p.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, ''))}</a>` : ''],
-    ['local_parking', esc(p.spaces)], ['payments', esc(p.fee)], ['info', esc(p.notes)]
+    ['local_parking', esc(p.spaces)], ['payments', esc(p.fee)], ['info', esc(p.notes)], [p.icon || 'train', esc(p.operator)]
   ].filter(r => r[1]).map(([i, v]) => `<li><span class="ms" aria-hidden="true">${i}</span><span>${v}</span></li>`).join('');
   const dir = `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}`;
-  const edit = p.src === 'osm'
+  const edit = p.src === 'osm' && p.osmType === 'naptan' ? ''
+    : p.src === 'osm'
     ? `<a class="act" href="https://www.openstreetmap.org/edit?${p.osmType}=${p.osmId}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Fix</a>
        <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
     : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
        <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
-  const src = p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
+  const src = p.osmType === 'naptan' ? 'From the national bus timetable (Bus Open Data Service)' : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${esc(p.name)}</h2><p class="pc-cat">${esc(cats)} · ${dist}</p>
@@ -204,6 +240,7 @@ function select(p) {
       <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       ${edit}
     </div>
+    ${ttCard(p)}
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
     ${info ? `<ul class="pc-info">${info}</ul>` : ''}
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
@@ -243,10 +280,10 @@ function onMove() {
   render();
 }
 // Built-in data: data/osm/<lat>_<lon>.json tiles made by scripts/build_data.py.
-let tileIndex = null, dataDate = '';
+let tileIndex = null, dataDate = '', ttDate = '';
 const tilesDone = new Set();
 const tileReady = fetch('data/osm/index.json').then(r => r.ok ? r.json() : null)
-  .then(j => { if (j?.tiles) { tileIndex = new Set(j.tiles); dataDate = j.built; } }).catch(() => {});
+  .then(j => { if (j?.tiles) { tileIndex = new Set(j.tiles); dataDate = j.built; ttDate = j.transit || ''; } }).catch(() => {});
 async function fetchTiles(b = map.getBounds().pad(0.2)) {
   const keys = [];
   for (let la = Math.floor(b.getSouth() * 10); la <= Math.floor(b.getNorth() * 10); la++)
@@ -359,7 +396,7 @@ async function nearMe(ll) {
     if (tileIndex) await fetchTiles(L.latLngBounds([ll.lat - 0.1, ll.lng - 0.15], [ll.lat + 0.1, ll.lng + 0.15]));
   }
   const near = allPlaces()
-    .filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= 15))
+    .filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= 15) && p.kind !== 'bus' && p.kind !== 'coach')
     .map(p => [p, ll.distanceTo([p.lat, p.lon])])
     .sort((a, b) => a[1] - b[1]).slice(0, 5);
   if (!near.length) { map.setView(ll, 15); if (st.blc) return; say('No accessible places found near you with these filters. Try turning some filters off.'); return; }

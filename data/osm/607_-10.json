@@ -1,1 +1,1 @@
-[{"type":"way","id":377555259,"lat":60.715338,"lon":-0.962856,"tags":{"amenity":"parking"}}]
+[{"type":"node","id":833795261,"lat":60.705106,"lon":-0.919994,"tags":{"bench":"no","highway":"bus_stop","name":"Westing Rd End","naptan:Indicator":"N-bound","shelter":"no","tactile_paving":"no"}},{"type":"way","id":377555259,"lat":60.715338,"lon":-0.962856,"tags":{"amenity":"parking"}}]

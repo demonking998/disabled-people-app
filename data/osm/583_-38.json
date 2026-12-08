@@ -1,1 +1,1 @@
-[{"type":"node","id":11948203318,"lat":58.39093,"lon":-3.78754,"tags":{"amenity":"parking","name":"Loch Leir"}}]
+[{"type":"node","id":25254705,"lat":58.388125,"lon":-3.706148,"tags":{"name":"Altnabreac","network":"National Rail","operator":"ScotRail","public_transport":"station","railway":"station","ref:crs":"ABC","train":"yes"}},{"type":"node","id":11948203318,"lat":58.39093,"lon":-3.78754,"tags":{"amenity":"parking","name":"Loch Leir"}}]

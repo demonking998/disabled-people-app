@@ -1,1 +1,1 @@
-[{"type":"way","id":449323152,"lat":57.00083,"lon":-4.31712,"tags":{"amenity":"parking","fee":"yes","parking":"surface"}}]
+[{"type":"node","id":562715488,"lat":57.009169,"lon":-4.387961,"tags":{"highway":"bus_stop","local_ref":"AT","name":"Saw Mill","naptan:Indicator":"at"}},{"type":"way","id":449323152,"lat":57.00083,"lon":-4.31712,"tags":{"amenity":"parking","fee":"yes","parking":"surface"}},{"type":"naptan","id":"670000157","lat":57.00242,"lon":-4.31609,"tags":{"name":"Strathmashie Cottages","highway":"bus_stop"},"tt":["bus","M39",655,655,-1,-1,-1,-1]}]

@@ -1,1 +1,1 @@
-[{"type":"way","id":1082761451,"lat":54.909099,"lon":-6.881178,"tags":{"access":"yes","amenity":"parking","fee":"no"}}]
+[{"type":"node","id":8234428514,"lat":54.910302,"lon":-6.886222,"tags":{"highway":"bus_stop"}},{"type":"way","id":1082761451,"lat":54.909099,"lon":-6.881178,"tags":{"access":"yes","amenity":"parking","fee":"no"}}]

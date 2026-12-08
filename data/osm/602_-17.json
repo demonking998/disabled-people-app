@@ -1,1 +1,1 @@
-[{"type":"way","id":182401228,"lat":60.298547,"lon":-1.684765,"tags":{"amenity":"parking","fee":"no","parking":"surface"}}]
+[{"type":"node","id":10290067143,"lat":60.256735,"lon":-1.673784,"tags":{"highway":"bus_stop","name":"Dale of Walls"}},{"type":"node","id":10290067144,"lat":60.298702,"lon":-1.654324,"tags":{"highway":"bus_stop","name":"Sandness","naptan:Indicator":"nr"}},{"type":"way","id":182401228,"lat":60.298547,"lon":-1.684765,"tags":{"amenity":"parking","fee":"no","parking":"surface"}}]

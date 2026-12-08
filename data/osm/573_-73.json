@@ -1,1 +1,1 @@
-[{"type":"node","id":1313297518,"lat":57.327026,"lon":-7.274128,"tags":{"amenity":"parking"}}]
+[{"type":"node","id":502599015,"lat":57.392692,"lon":-7.247862,"tags":{"highway":"bus_stop","name":"Petersport Benbecula","naptan:Indicator":"Village"}},{"type":"node","id":502599033,"lat":57.378302,"lon":-7.297775,"tags":{"highway":"bus_stop","name":"Rhugashinish","naptan:Indicator":"Village"}},{"type":"node","id":1313297518,"lat":57.327026,"lon":-7.274128,"tags":{"amenity":"parking"}}]

@@ -1,1 +1,1 @@
-[{"type":"way","id":909443841,"lat":56.40544,"lon":-5.854777,"tags":{"access":"yes","amenity":"parking","fee":"no","parking":"surface"}}]
+[{"type":"way","id":909443841,"lat":56.40544,"lon":-5.854777,"tags":{"access":"yes","amenity":"parking","fee":"no","parking":"surface"}},{"type":"naptan","id":"60709733","lat":56.41453,"lon":-5.84446,"tags":{"name":"Road End","highway":"bus_stop"},"tt":["bus","496",-1,-1,601,946,-1,-1]},{"type":"naptan","id":"60709734","lat":56.41444,"lon":-5.84404,"tags":{"name":"Road End","highway":"bus_stop"},"tt":["bus","496",314,1034,674,1034,-1,-1]}]

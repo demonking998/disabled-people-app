@@ -67,6 +67,22 @@ const LEIS = {
 // UK RADAR / National Key Scheme toilets: centralkey=nks (or radar), or radar_key_needed=yes.
 const isRadar = t => /^(nks|radar)$/i.test(t.centralkey || '') || t.radar_key_needed === 'yes';
 
+// Public transport: which kind of station or stop this is.
+const KIND = {
+  bus: ['Bus stop', 'directions_bus'], coach: ['Coach stop', 'directions_bus'], bus_station: ['Bus station', 'directions_bus'],
+  rail: ['Railway station', 'train'], subway: ['Underground station', 'subway'], tram: ['Tram stop', 'tram'],
+  ferry: ['Ferry terminal', 'directions_boat'], cable: ['Cable car station', 'train']
+};
+function transportKind(t) {
+  if (t.amenity === 'bus_station' || (t.public_transport === 'station' && t.bus === 'yes' && !t.railway)) return 'bus_station';
+  if (t.amenity === 'ferry_terminal') return 'ferry';
+  if (t.aerialway === 'station') return 'cable';
+  if (t.railway === 'tram_stop' || t.station === 'light_rail' || (t.public_transport === 'station' && (t.tram === 'yes' || t.light_rail === 'yes') && t.train !== 'yes')) return 'tram';
+  if (t.railway === 'station' || t.railway === 'halt' || t.public_transport === 'station') return t.station === 'subway' || t.subway === 'yes' ? 'subway' : 'rail';
+  if (t.highway === 'bus_stop') return t.coach === 'yes' && t.bus !== 'yes' ? 'coach' : 'bus';
+  return '';
+}
+
 function classify(t) {
   const v = new Set(), a = t.amenity, wc = okv(t.wheelchair);
   const changing = Object.keys(t).some(k => /changing_place/.test(k) && yes(t[k])) || yes(t['changing_table:adult']);
@@ -77,6 +93,7 @@ function classify(t) {
   if (/shopmobility/i.test(t.name || '')) v.add('services');
   const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '') && !(['street_side', 'lane', 'on_kerb', 'half_on_kerb'].includes(t.parking) && !t.name);
   const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
+  if (transportKind(t)) v.add('transport');
   if (wc && a !== 'toilets' && a !== 'parking' && !parking) {
     for (const k in A) if (A[k].includes(a)) v.add(k);
     for (const k in T) if (T[k].includes(t.tourism)) v.add(k);
@@ -119,15 +136,24 @@ function fromOsm(e) {
   if (lat == null) return null;
   const cats = classify(t);
   if (!cats.length) return null;
+  const kind = transportKind(t);
+  const ref = [t.local_ref, t['naptan:Indicator']].find(x => x && x.length <= 10 && !/\d{5}/.test(x)) || '';
+  const ind = /^([A-Z]{1,2}\d{0,2}|\d{1,3})$/.test(ref) ? 'Stop ' + ref : ref;
+  const tfac = [yes(t.shelter) && 'Shelter', yes(t.bench) && 'Seating', yes(t.tactile_paving) && 'Tactile paving',
+    (yes(t.departures_board) || /yes|realtime|timetable/.test(t.passenger_information_display || '')) && 'Departure board',
+    yes(t.toilets) && 'Toilets', yes(t.elevator) && 'Lift'].filter(Boolean);
   const addr = [t['addr:housenumber'], t['addr:street'], t['addr:city'] || t['addr:town'], t['addr:postcode']].filter(Boolean).join(', ');
   return {
     id: 'osm-' + e.type + '-' + e.id, src: 'osm', osmType: e.type, osmId: e.id, lat, lon, cats,
-    name: t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
+    kind, kindLabel: kind ? KIND[kind][0] : '', icon: kind ? KIND[kind][1] : '', tfac,
+    stopRef: kind === 'bus' || kind === 'coach' ? ind : '', crs: t['ref:crs'] || '', operator: t.operator || t.network || '',
+    routes: e.tt?.[1] || (t.route_ref || '').replace(/;/g, ' '), tt: e.tt ? e.tt.slice(2) : null, modes: e.tt?.[0] || '',
+    name: kind && !t.name ? KIND[kind][0] : t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
     notes: [t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
     checked: t['check_date:wheelchair'] || t.check_date || t['survey:date'] || '',
-    mz: t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
+    mz: kind === 'bus' || kind === 'coach' ? 16 : kind ? 13 : t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
     spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
     fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
   };
@@ -136,8 +162,9 @@ function fromOsm(e) {
 
 // A place counts as verified when its access for disabled people is actually recorded.
 const VERIFIED = ['wheelchair', 'partial', 'toilet', 'changing', 'radar', 'parking'];
-const isVerified = p => p.src !== 'osm' || p.feats.some(f => VERIFIED.includes(f));
+// Stations and stops are always shown, with their access recorded or "not recorded".
+const isVerified = p => p.src !== 'osm' || !!p.kind || p.feats.some(f => VERIFIED.includes(f));
 
-return { VERIFIED, isVerified, CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
+return { KIND, transportKind, VERIFIED, isVerified, CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
 })();
 if (typeof module !== 'undefined') module.exports = AccessData;

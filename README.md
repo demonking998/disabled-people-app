@@ -14,7 +14,10 @@ and can be installed to a phone's home screen.
    ```
    pip install osmium
    curl -o uk.osm.pbf https://download.openstreetmap.fr/extracts/europe/united_kingdom-latest.osm.pbf
-   python3 scripts/build_data.py uk.osm.pbf data/osm
+   # optional, for first/last bus, tram and ferry times at every stop (free, no key):
+   curl -L -o itm_all_gtfs.zip https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/all/
+   python3 scripts/build_transit.py itm_all_gtfs.zip transit.json
+   python3 scripts/build_data.py uk.osm.pbf data/osm transit.json
    ```
    If `data/osm` is missing, the app falls back to the live Overpass API.
 2. **Your own list**, `data/places.json`: places and **events** you add and check yourself,
