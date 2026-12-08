@@ -124,13 +124,20 @@ async function googleAccess(p) {
     <p class="gcredit">Google Maps</p></section>`;
 }
 // Petrol stations: who fills up, and how to ask for help at the pump.
+// fuelService (free app, not ours) asks the station's staff to come and fill up for you. The store page shows
+// "Open" when it is installed: Play Store on Android, App Store on iPhone / iPad, its own link page elsewhere.
+const UA = navigator.userAgent;
+const FUELSERVICE = /Android/i.test(UA) ? 'market://details?id=org.fuelservice.app'
+  : /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'https://apps.apple.com/gb/app/fuelservice/id989579263'
+  : 'https://get.fuelservice.org/';
 function fuelCard(p) {
   if (!p.cats.includes('fuel')) return '';
   const help = p.feats.includes('fuelhelp');
   return `<section class="pc-tt pc-ta" aria-label="Help to refuel"><h3>Help to refuel</h3>
     <p>${help ? '<strong>Staff fill up your car here (full service).</strong>' : 'Self-service: staff may help if you ask.'}</p>
-    <ul><li>Call the station before you arrive${p.phone ? ' (use the Call button above)' : ''} and tell them when you will be there.</li>
-    <li>Or use the free <strong>fuelService</strong> app to ask staff to come to your car.</li>
+    <p class="row"><a class="btn small primary" href="${FUELSERVICE}" target="_blank" rel="noopener"><span class="ms" aria-hidden="true">local_gas_station</span> Ask for help with fuelService</a></p>
+    <ul><li><strong>fuelService</strong> is a free app: choose this station and it asks staff to come and fill up for you.</li>
+    <li>Or call the station before you arrive${p.phone ? ' (use the Call button above)' : ''} and tell them when you will be there.</li>
     <li>At the pump, many stations ask you to sound your horn or flash your lights once if you need help.</li></ul></section>`;
 }
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
