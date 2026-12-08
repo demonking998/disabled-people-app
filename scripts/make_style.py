@@ -57,7 +57,8 @@ sat['sources'] = {
     'openmaptiles': src['sources']['openmaptiles'],
 }
 layers = [{'id': 'background', 'type': 'background', 'paint': {'background-color': '#1d2a1d'}},
-          {'id': 'imagery', 'type': 'raster', 'source': 'esri'}]
+          {'id': 'imagery', 'type': 'raster', 'source': 'esri',
+           'paint': {'raster-contrast': 0.15, 'raster-saturation': 0.1, 'raster-fade-duration': 150}}]
 # faint major roads when zoomed out, so towns are readable
 for l in src['layers']:
     if l['id'] in ('road_motorway', 'road_trunk_primary'):
@@ -72,4 +73,7 @@ for l in src['layers']:
     layers.append(r)
 sat['layers'] = layers
 json.dump(sat, open('data/map-style-sat.json', 'w'), separators=(',', ':'))
-print('wrote data/map-style-sat.json')
+# HD for phones and other sharp screens: photos one zoom level more detailed, drawn at half size.
+sat['sources']['esri']['tileSize'] = 128
+json.dump(sat, open('data/map-style-sat-hd.json', 'w'), separators=(',', ':'))
+print('wrote data/map-style-sat.json and data/map-style-sat-hd.json')

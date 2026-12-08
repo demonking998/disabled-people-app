@@ -69,12 +69,13 @@ let loadedBoxes = [], me = null, selected = null, adding = false, pendingPos = n
 // ---------- Map ----------
 const map = L.map('map', { minZoom: 5, maxZoom: 20, maxBounds: UK_BOUNDS.pad(0.2), maxBoundsViscosity: 0.8, zoomControl: false })
   .setView([START.lat, START.lon], START.zoom);
+map.attributionControl.setPrefix(false);   // keeps the map credits to one short line on phones
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // A clean, Google-Maps-like vector basemap from OpenFreeMap (free, no key), drawn with MapLibre.
 // Falls back to standard OpenStreetMap tiles where the device cannot draw vector maps (no WebGL).
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
-const STYLE = { map: new URL('data/map-style.json', location.href).href, sat: new URL('data/map-style-sat.json', location.href).href };
+const STYLE = { map: new URL('data/map-style.json', location.href).href, sat: new URL(devicePixelRatio > 1.4 ? 'data/map-style-sat-hd.json' : 'data/map-style-sat.json', location.href).href };
 const ESRI_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
 st.sat = st.sat !== false;   // opens on real satellite photos with labels, like Google Maps' satellite view
 // With WebGL: one MapLibre map that switches between the street style and the satellite style.
