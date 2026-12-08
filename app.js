@@ -584,7 +584,7 @@ fetch('data/places.json').then(r => r.ok ? r.json() : []).then(arr => {
   render();
 }).catch(() => render());
 render();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ---------- Phone tab bar (Explore / Nearby / Contribute / Filters) ----------
 function setTab(t) {

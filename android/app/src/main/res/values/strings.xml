@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Access Map UK</string>
+    <string name="title_activity_main">Access Map UK</string>
+    <string name="package_name">uk.accessmap.app</string>
+    <string name="custom_url_scheme">uk.accessmap.app</string>
+</resources>

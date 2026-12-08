@@ -3,7 +3,7 @@ VOICE: calm and practical, a public-service map for disabled people; nothing sho
 IDEA: behaves like Google Maps: the map fills the screen, a floating search bar, category chips, place cards.
 PICTURE: the clean light basemap with teardrop pins coloured by category.
 COLOUR and TYPE: white cards with soft shadows, Google blue #1a73e8 for actions, green/amber for access; Atkinson Hyperlegible.
-LAYOUT: desktop has a 408px left panel under the search bar; phones get a bottom sheet (peek / half / full).
+LAYOUT: desktop has a 408px left panel under the search bar; phones and portrait tablets get a bottom sheet (peek / half / full).
 */
 :root{
   color-scheme:light dark;
@@ -141,7 +141,7 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .feats label{display:flex;align-items:center;gap:8px;font-weight:400;min-height:40px}
 
 /* Phones: floating search on top, bottom sheet for the list */
-@media (max-width:760px){
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
   .top{flex-direction:column;align-items:stretch;gap:6px;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px}
   .searchbox{width:auto}
   .chips{padding:2px 2px 8px}
@@ -177,7 +177,7 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .chip[aria-pressed=false]{background:rgba(255,255,255,.82);color:var(--muted);border-color:rgba(255,255,255,.9)}
 .chip .n{color:var(--blue2)}
 .panel{background:#fff}
-@media (min-width:761px){
+@media (min-width:761px) and (orientation:landscape),(min-width:1101px){
   .panel{background:linear-gradient(#fff,#fff) 0 76px/100% 100% no-repeat,var(--grad)}
 }
 .rhead{background:var(--tint);border-bottom:1px solid var(--line)}
@@ -200,7 +200,7 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .marker-cluster{background:rgba(47,111,237,.25)}
 .marker-cluster div{background:var(--grad)}
 .me{background:#1f5fe0}
-@media (max-width:760px){
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
   .panel{border-top:4px solid var(--blue2)}
   .handle{background:#fff}
   .handle span{background:var(--blue2);opacity:.6}
@@ -211,7 +211,7 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .layers .thumb{position:absolute;inset:0;background:url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1354/2027) center/cover}
 .layers.to-map .thumb{background-image:url(https://tile.openstreetmap.org/12/2027/1354.png)}
 .layers .lbl{position:absolute;left:0;right:0;bottom:0;padding:3px 0 4px;background:linear-gradient(transparent,rgba(10,30,90,.85));color:#fff;font-weight:700;font-size:.8rem;text-align:center}
-@media (max-width:760px){
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
   .layers{left:10px;bottom:calc(var(--sheet) + 12px);width:62px;height:62px;transition:bottom .25s ease}
 }
 
@@ -228,7 +228,7 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .layers2,.tabs{display:none}
 
 /* ===== Phones: full-screen map with a bottom tab bar, like the Google Maps app ===== */
-@media (max-width:760px){
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
   :root{--nav:68px}
   body[data-sheet=closed]{--sheet:0px}
   body[data-sheet=closed] .panel{box-shadow:none;border-top:0;overflow:hidden}

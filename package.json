@@ -1,0 +1,16 @@
+{
+  "name": "access-map-uk",
+  "private": true,
+  "description": "Access Map UK as a phone and tablet app (Android now; iPhone and iPad built on a Mac).",
+  "scripts": {
+    "www": "sh scripts/build_www.sh",
+    "android": "sh scripts/build_www.sh && npx cap sync android && cd android && ./gradlew assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/core": "^9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.1.1"
+  }
+}
