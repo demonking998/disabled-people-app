@@ -125,6 +125,7 @@ function osmFeatures(t, cats) {
   if (yes(t.hearing_loop) || yes(t.induction_loop)) f.push('loop');
   if (yes(t.elevator)) f.push('lift');
   if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
+  if (cats.includes('transport') && t.wheelchair === 'no') f.push('nowc');
   if (cats.includes('publictoilets') || cats.includes('carparks')) {
     if (t.wheelchair === 'no' || t['toilets:wheelchair'] === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
   }

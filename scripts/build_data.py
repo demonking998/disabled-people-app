@@ -60,8 +60,9 @@ class H(osmium.SimpleHandler):
         super().__init__()
         self.tiles = {}
         self.n = 0
-        self.transit = transit   # ATCO code -> [name, lat, lon, modes, routes, 6 times]
+        self.transit = transit   # ATCO code -> [name, lat, lon, modes, routes, 8 times]
         self.used = set()
+        self.untimed = {}        # (rounded lat, lon) -> named stops with no timetable match, to join by place
 
     def add(self, typ, oid, lat, lon, tags):
         tags = {k: v for k, v in tags.items() if KEEP.match(k)}
@@ -74,8 +75,24 @@ class H(osmium.SimpleHandler):
         if atco in self.transit:
             e['tt'] = self.transit[atco][3:]
             self.used.add(atco)
+        elif typ != 'naptan' and tags.get('name') and (tags.get('highway') == 'bus_stop' or tags.get('railway') in ('tram_stop', 'station', 'halt')):
+            self.untimed.setdefault((round(lat, 3), round(lon, 3)), []).append(e)
         self.tiles.setdefault(key, []).append(e)
         self.n += 1
+
+    def same_stop(self, name, lat, lon, station):
+        """The OpenStreetMap stop that a timetable stop with no stop-code match belongs to: a bus stop with
+        the same name within 5 m, or, for Underground / tram platforms, the same-named station within 300 m."""
+        reach, cells, name = (300, 3, station_name(name)) if station else (5, 1, name.lower())
+        best, bd = None, reach
+        for dl in range(-cells, cells + 1):
+            for dn in range(-cells, cells + 1):
+                for e in self.untimed.get((round(lat + dl / 1000, 3), round(lon + dn / 1000, 3)), []):
+                    d = math.hypot(e['lat'] - lat, (e['lon'] - lon) * math.cos(math.radians(lat))) * 111_000
+                    if d <= bd and (e['tags'].get('railway') in ('station', 'halt', 'tram_stop') if station else 'tt' not in e) and \
+                            (station_name(e['tags']['name']) if station else e['tags']['name'].lower()) == name:
+                        best, bd = e, d
+        return best
 
     def node(self, n):
         if not n.tags:
@@ -98,6 +115,21 @@ class H(osmium.SimpleHandler):
         self.add('way', w.id, sum(p[0] for p in pts) / len(pts), sum(p[1] for p in pts) / len(pts), t)
 
 
+def station_name(n):
+    """'Leyton Underground Station' and 'Leyton' are one station; so are 'Victoria (Manchester Metrolink)' and 'Victoria'."""
+    n = re.sub(r'\s*\(.*?\)', '', n.lower())
+    return re.sub(r'\s+(underground|rail|railway|tram|metro|dlr|overground)?\s*(station|stop)$', '', n).strip()
+
+
+def merge_tt(a, b):
+    """One station's timetable from two platforms: earliest first, latest last, all night if either is."""
+    out = [' '.join(dict.fromkeys(a[0].split() + b[0].split())), a[1] if b[1] in a[1] else f'{a[1]} {b[1]}'.strip()]
+    for i in range(2, len(a), 2):
+        p, q = a[i:i + 2], b[i:i + 2]
+        out += [-2, -2] if -2 in (p[0], q[0]) else q if p[0] == -1 else p if q[0] == -1 else [min(p[0], q[0]), max(p[1], q[1])]
+    return out
+
+
 def main(src, out, transit_file=None):
     tj = json.load(open(transit_file)) if transit_file else {}
     transit, transit_date = tj.get('stops', {}), tj.get('built', '')
@@ -108,14 +140,22 @@ def main(src, out, transit_file=None):
     h = H(transit)
     h.apply_file(src, locations=True, idx='flex_mem')
     matched = len(h.used)
-    # Timetabled stops that OpenStreetMap does not have yet: add them from the timetable data.
-    extra = 0
+    # Timetabled stops that OpenStreetMap does not have yet: add them from the timetable data,
+    # unless OpenStreetMap has the same stop or station without its stop code (see same_stop).
+    extra = joined = 0
     for atco, r in transit.items():
         if atco in h.used:
             continue
         modes = r[3].split()
+        twin = h.same_stop(r[0], r[1], r[2], station='metro' in modes or 'tram' in modes)
+        if twin:
+            twin['tt'] = merge_tt(twin['tt'], r[3:]) if 'tt' in twin else r[3:]
+            joined += 1
+            continue
         tags = {'name': r[0], 'naptan:AtcoCode': atco}
-        if 'tram' in modes or 'metro' in modes:
+        if 'metro' in modes:
+            tags.update(railway='station', station='subway')
+        elif 'tram' in modes:
             tags['railway'] = 'tram_stop'
         elif modes == ['ferry']:
             tags['amenity'] = 'ferry_terminal'
@@ -125,7 +165,8 @@ def main(src, out, transit_file=None):
                 tags['coach'] = 'yes'
         h.add('naptan', atco, r[1], r[2], tags)
         extra += 1
-    print(f'{matched} OpenStreetMap stops matched to timetables, {extra} more stops added from timetables')
+    print(f'{matched} OpenStreetMap stops matched to timetables by stop code, {joined} by name and place; '
+          f'{extra} more stops added from timetables')
     for key, items in h.tiles.items():
         with open(os.path.join(out, key + '.json'), 'w') as f:
             json.dump(items, f, separators=(',', ':'), ensure_ascii=False)

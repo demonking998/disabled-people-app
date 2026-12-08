@@ -21,11 +21,12 @@ const say = t => { $('#status').textContent = t; };
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
 // ---------- Public transport times ----------
-const DAYS = ['Mon–Fri', 'Saturday', 'Sunday'];
-const dayIdx = () => { const d = new Date().getDay(); return d === 0 ? 2 : d === 6 ? 1 : 0; };
+const DAYS = ['Mon–Thu', 'Friday', 'Saturday', 'Sunday'];
+// The timetable day runs 04:00 to 03:59, so at 00:30 on Saturday "today" is still Friday.
+const dayIdx = () => [3, 0, 0, 0, 0, 1, 2][new Date(Date.now() - 4 * 3600e3).getDay()];
 const hhmm = m => String(Math.floor(m / 60) % 24).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0') + (m >= 1440 ? ' (after midnight)' : '');
 const plural = v => ({ bus: 'buses', coach: 'coaches' }[v] || v + 's');
-const vehicle = p => /tram|metro/.test(p.modes) || p.kind === 'tram' ? 'tram' : p.kind === 'ferry' ? 'boat' : p.kind === 'coach' ? 'coach' : 'bus';
+const vehicle = p => /metro/.test(p.modes) || p.kind === 'subway' ? 'train' : /tram/.test(p.modes) || p.kind === 'tram' ? 'tram' : p.kind === 'ferry' ? 'boat' : p.kind === 'coach' ? 'coach' : 'bus';
 function ttLine(p) {
   const r = p.routes ? (p.routes.split(' ').length > 6 ? p.routes.split(' ').slice(0, 6).join(', ') + '…' : p.routes.split(' ').join(', ')) : '';
   if (!p.tt) return [r && 'Routes ' + r, p.kind === 'rail' || p.kind === 'subway' ? 'Tap for live departures' : ''].filter(Boolean).join(' · ');
@@ -37,7 +38,7 @@ function ttCard(p) {
   if (!p.kind) return '';
   const v = vehicle(p), rows = [];
   if (p.tt) {
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < DAYS.length; i++) {
       const f = p.tt[i * 2], l = p.tt[i * 2 + 1];
       rows.push(`<tr${i === dayIdx() ? ' class="today"' : ''}><th scope="row">${DAYS[i]}${i === dayIdx() ? ' (today)' : ''}</th>${f === -2 ? '<td colspan="2">Runs all night (24 hours)</td>' : f < 0 ? `<td colspan="2">No ${plural(v)}</td>` : `<td>${hhmm(f)}</td><td>${hhmm(l)}</td>`}</tr>`);
     }
@@ -49,7 +50,7 @@ function ttCard(p) {
   const title = p.tt ? `First and last ${v} from here` : p.kind === 'rail' ? 'Trains' : p.kind === 'subway' ? 'Underground' : 'Services';
   return `<section class="pc-tt" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${routes}
     ${rows.length ? `<table><thead><tr><th></th><th scope="col">First</th><th scope="col">Last</th></tr></thead><tbody>${rows.join('')}</tbody></table>
-    <p class="hint">From the national bus timetable (Bus Open Data Service, DfT), week of ${esc(ttDate || dataDate)}. Times can change; check before you travel.</p>` : ''}
+    <p class="hint">From the national bus, tram and Underground timetables (Bus Open Data Service, DfT), week of ${esc(ttDate || dataDate)}. Times can change; check before you travel.</p>` : ''}
     ${rail}${!rows.length && !rail ? '<p class="hint">No timetable for this stop yet.</p>' : ''}
     ${p.feats.some(f => ['wheelchair', 'partial', 'nowc'].includes(f)) ? '' : '<p class="hint">Wheelchair access at this stop is not recorded yet.</p>'}</section>`;
 }
@@ -195,7 +196,7 @@ function render() {
   if (!ctrl) {
     if (st.blc && !inView.length) say('No Blue Light Card places added in this area yet. When you know a place that takes the card, add it with the add-place button and tick “Blue Light Card discount”.');
     else if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
-    else say(`${inView.length} ${$('#f-ver').checked ? 'verified ' : ''}place${inView.length === 1 ? '' : 's'} in this area${me ? ', nearest to you first' : ''}.` + ((n => me && n ? ` Nearest: ${n.name}, ${fmtDist(n._d)} away.` : '')(inView.find(p => p.kind !== 'bus' && p.kind !== 'coach'))) + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
+    else say(((k, n) => `${n} ${$('#f-ver').checked ? 'verified ' : ''}place${n === 1 ? '' : 's'}${k ? ` and ${k} station${k === 1 ? '' : 's'} and stop${k === 1 ? '' : 's'}` : ''} in this area`)(inView.filter(p => p.kind).length, inView.filter(p => !p.kind).length) + `${me ? ', nearest to you first' : ''}.` + ((n => me && n ? ` Nearest: ${n.name}, ${fmtDist(n._d)} away.` : '')(inView.find(p => p.kind !== 'bus' && p.kind !== 'coach'))) + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
 function renderChips(counts = {}) {
@@ -228,7 +229,7 @@ function select(p) {
        <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
     : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
        <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
-  const src = p.osmType === 'naptan' ? 'From the national bus timetable (Bus Open Data Service)' : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
+  const src = p.osmType === 'naptan' ? 'From the national bus, tram and Underground timetables (Bus Open Data Service)' : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${esc(p.name)}</h2><p class="pc-cat">${esc(cats)} · ${dist}</p>

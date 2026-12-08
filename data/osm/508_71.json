@@ -1,1 +1,1 @@
-[{"type":"naptan","id":"9000DCC54142","lat":50.881001,"lon":7.117833,"tags":{"name":"Cologne Airport CGN (Terminal 2)","highway":"bus_stop","coach":"yes"},"tt":["coach","N280 N870",1145,2115,770,2185,1175,2185]}]
+[{"type":"naptan","id":"9000DCC54142","lat":50.881001,"lon":7.117833,"tags":{"name":"Cologne Airport CGN (Terminal 2)","highway":"bus_stop","coach":"yes"},"tt":["coach","N280 N870",1145,2115,1145,2185,770,2185,1175,2185]}]
