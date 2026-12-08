@@ -162,7 +162,9 @@ L.control.zoom({ position: 'bottomright' }).addTo(map);
 const OSM_ATTR = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const hasGL = (() => { try { return !!document.createElement('canvas').getContext('webgl'); } catch { return false; } })();
 const STYLE = { map: new URL('data/map-style.json', location.href).href, sat: new URL(devicePixelRatio > 1.4 ? 'data/map-style-sat-hd.json' : 'data/map-style-sat.json', location.href).href };
-const ESRI_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
+const ESRI_ATTR = 'Imagery &copy; Esri, Vantor, Earthstar Geographics';
+// Satellite photos are sharp to zoom 18 and still clear at 19; past that they are only blown up.
+const SAT_MAX_ZOOM = 19;
 st.sat = st.sat !== false;   // opens on real satellite photos with labels, like Google Maps' satellite view
 // With WebGL: one MapLibre map that switches between the street style and the satellite style.
 const glLayer = hasGL && L.maplibreGL
@@ -170,10 +172,11 @@ const glLayer = hasGL && L.maplibreGL
   : null;
 // Without WebGL: plain raster tiles.
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const CLARITY = 'https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
 const streetLayer = glLayer ? null : L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: OSM_ATTR });
 const satLayer = glLayer ? null : L.layerGroup([
-  L.tileLayer(ESRI + 'World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19 }),
-  L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: 20, maxNativeZoom: 19, attribution: OSM_ATTR }),
+  L.tileLayer(CLARITY, { maxZoom: SAT_MAX_ZOOM, maxNativeZoom: 18 }),
+  L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: SAT_MAX_ZOOM, maxNativeZoom: 19, attribution: OSM_ATTR }),
 ]);
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null;
@@ -181,6 +184,7 @@ const markers = new Map();
 let baseShown = null;
 function setBase(sat) {
   st.sat = sat; save(st);
+  map.setMaxZoom(sat ? SAT_MAX_ZOOM : 20);   // zooms out a step if needed
   if (glLayer) { if (baseShown !== null) glLayer.getMaplibreMap().setStyle(sat ? STYLE.sat : STYLE.map); }
   else if (sat) { map.removeLayer(streetLayer); satLayer.addTo(map); } else { map.removeLayer(satLayer); streetLayer.addTo(map); }
   if (baseShown !== sat) { map.attributionControl[sat ? 'addAttribution' : 'removeAttribution'](ESRI_ATTR); baseShown = sat; }

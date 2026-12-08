@@ -51,8 +51,11 @@ src = json.load(open(sys.argv[1]))
 sat = {k: v for k, v in src.items() if k != 'layers'}
 sat['name'] = 'Access Map satellite'
 sat['sources'] = {
-    'esri': {'type': 'raster', 'tileSize': 256, 'maxzoom': 19,
-             'tiles': ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    # Esri World Imagery "Clarity": the same photos as World Imagery, but the sharpest, newest
+    # capture of each place. Its last level is 18 in the UK; Esri's z19-20 there are the same
+    # photos blown up (or "Map data not yet available"), so the app stops satellite zoom at 19.
+    'esri': {'type': 'raster', 'tileSize': 256, 'maxzoom': 18,
+             'tiles': ['https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
              },
     'openmaptiles': src['sources']['openmaptiles'],
 }
