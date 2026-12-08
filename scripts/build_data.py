@@ -23,7 +23,8 @@ KEEP = re.compile(r'^(name|amenity|tourism|leisure|shop|craft|healthcare|natural
                   r'phone|contact:phone|check_date|check_date:wheelchair|survey:date|website|contact:website|opening_hours|'
                   r'(wheelchair|toilets:wheelchair|deaf|blind):description|'
                   r'highway|aerialway|station|bus|coach|tram|train|subway|light_rail|operator|network|route_ref|naptan:AtcoCode|naptan:Indicator|'
-                  r'local_ref|ref:crs|shelter|bench|tactile_paving|departures_board|passenger_information_display|toilets)$')
+                  r'local_ref|ref:crs|shelter|bench|tactile_paving|departures_board|passenger_information_display|toilets|'
+                  r'brand|self_service|full_service)$')
 SKIP_WC = ('highway', 'barrier', 'entrance', 'kerb', 'door', 'building:part')
 OK = {'yes', 'designated'}
 
@@ -47,6 +48,8 @@ def wanted(t):
     if a == 'parking_space' and t.get('parking_space') == 'disabled':
         return True
     if a == 'parking' and t.get('access') not in ('private', 'no'):
+        return True
+    if a == 'fuel' and t.get('access') not in ('private', 'no', 'customers', 'military'):
         return True
     if a == 'toilets' and t.get('access') not in ('private', 'no', 'customers'):
         return True

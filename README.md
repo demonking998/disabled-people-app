@@ -17,8 +17,16 @@ and can be installed to a phone's home screen.
    # optional, for first/last bus, tram and ferry times at every stop (free, no key):
    curl -L -o itm_all_gtfs.zip https://data.bus-data.dft.gov.uk/timetable/download/gtfs-file/all/
    python3 scripts/build_transit.py itm_all_gtfs.zip transit.json
-   python3 scripts/build_data.py uk.osm.pbf data/osm transit.json
+   # optional, TfL step-free facts for London stations (free, no key):
+   curl -o tfl.zip https://api.tfl.gov.uk/stationdata/tfl-stationdata-detailed.zip
+   python3 scripts/build_tfl.py tfl.zip tfl.json
+   # optional, council Blue Badge bays (City of London, Edinburgh, Sutton open data):
+   python3 scripts/build_bays.py bays.json
+   python3 scripts/build_data.py uk.osm.pbf data/osm --transit transit.json --tfl tfl.json --bays bays.json
    ```
+   Petrol stations (all of them, with wheelchair access and full-service where recorded) come from OpenStreetMap too.
+   Wheelmap.org shows the same OpenStreetMap wheelchair data, so edits made there arrive with the next refresh.
+   After adding an icon to the app, add its name to `scripts/get_fonts.py` and run it (fonts are kept in `vendor/`).
    If `data/osm` is missing, the app falls back to the live Overpass API.
 2. **Your own list**, `data/places.json`: places and **events** you add and check yourself,
    including things OpenStreetMap doesn't record: Blue Light Card discount, CEA Card,

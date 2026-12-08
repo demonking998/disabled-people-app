@@ -88,7 +88,7 @@ async function liveLifts(p) {
 // Google's accessibility details for a named place, asked live (Google's terms: show with credit, never store).
 const GKEY = 'accessmap-gkey';
 const googleKey = () => { try { return localStorage.getItem(GKEY) || window.ACCESSMAP_CONFIG?.googleKey || ''; } catch { return ''; } };
-const GENERIC = /^(Accessible toilet|Changing Places toilet|Public toilet|Blue Badge parking|Car park)$/;
+const GENERIC = /^(Accessible toilet|Changing Places toilet|Public toilet|Blue Badge parking|Car park|Petrol station)$/;
 const gCache = new Map();
 async function googleAccess(p) {
   const box = $('#d-google');
@@ -122,6 +122,16 @@ async function googleAccess(p) {
   $('#d-google').innerHTML = `<section class="pc-tt pc-ta" aria-label="Accessibility on Google Maps"><h3>Accessibility on Google Maps</h3>${body}
     ${g?.googleMapsUri ? `<p class="hint"><a href="${esc(g.googleMapsUri)}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
     <p class="gcredit">Google Maps</p></section>`;
+}
+// Petrol stations: who fills up, and how to ask for help at the pump.
+function fuelCard(p) {
+  if (!p.cats.includes('fuel')) return '';
+  const help = p.feats.includes('fuelhelp');
+  return `<section class="pc-tt pc-ta" aria-label="Help to refuel"><h3>Help to refuel</h3>
+    <p>${help ? '<strong>Staff fill up your car here (full service).</strong>' : 'Self-service: staff may help if you ask.'}</p>
+    <ul><li>Call the station before you arrive${p.phone ? ' (use the Call button above)' : ''} and tell them when you will be there.</li>
+    <li>Or use the free <strong>fuelService</strong> app to ask staff to come to your car.</li>
+    <li>At the pump, many stations ask you to sound your horn or flash your lights once if you need help.</li></ul></section>`;
 }
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
@@ -311,7 +321,7 @@ function select(p) {
       <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       ${edit}
     </div>
-    ${ttCard(p)}${taCard(p)}<div id="d-google"></div>
+    ${ttCard(p)}${taCard(p)}${fuelCard(p)}<div id="d-google"></div>
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
     ${info ? `<ul class="pc-info">${info}</ul>` : ''}
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;

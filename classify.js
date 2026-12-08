@@ -8,6 +8,7 @@ const CATS = [
   { id: 'changing', label: 'Changing Places',      icon: 'family_restroom', color: '#6a1b9a' },
   { id: 'parking',  label: 'Blue Badge parking',   icon: 'local_parking',   color: '#1f4fa3' },
   { id: 'carparks', label: 'Public car parks',     icon: 'local_parking',   color: '#3d4b5c' },
+  { id: 'fuel',     label: 'Petrol stations',      icon: 'local_gas_station', color: '#c43e00' },
   { id: 'events',   label: 'Events',               icon: 'event',           color: '#d81b60' },
   { id: 'fun',      label: 'Entertainment',        icon: 'attractions',     color: '#b3155b' },
   { id: 'parks',    label: 'Parks & outdoors',     icon: 'park',            color: '#2e7d32' },
@@ -34,7 +35,7 @@ const FEATS = [
   ['wide', 'Wide doors & aisles'], ['free', 'Free (no charge)'],
   ['carer', 'Free carer / companion ticket'], ['cea', 'CEA Card accepted'],
   ['accesscard', 'Access Card (Nimbus) accepted'], ['sunflower', 'Hidden Disabilities Sunflower'],
-  ['bluelight', 'Blue Light Card discount']
+  ['bluelight', 'Blue Light Card discount'], ['fuelhelp', 'Staff fill up your car (full service)']
 ];
 // Labels only shown for OpenStreetMap data (not offered in the form).
 const NOTES = { nowc: 'Not wheelchair accessible', unknown: 'Wheelchair access not recorded', paid: 'Charge applies' };
@@ -94,6 +95,7 @@ function classify(t) {
   const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '') && !(['street_side', 'lane', 'on_kerb', 'half_on_kerb'].includes(t.parking) && !t.name);
   const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
   if (transportKind(t)) v.add('transport');
+  if (a === 'fuel') return /^(private|no|customers|military)$/.test(t.access || '') ? [] : toilet ? ['fuel', 'toilets'] : ['fuel'];
   if (wc && a !== 'toilets' && a !== 'parking' && !parking) {
     for (const k in A) if (A[k].includes(a)) v.add(k);
     for (const k in T) if (T[k].includes(t.tourism)) v.add(k);
@@ -126,8 +128,9 @@ function osmFeatures(t, cats) {
   if (yes(t.elevator)) f.push('lift');
   if (t.fee === 'no') f.push('free'); else if (t.fee === 'yes') f.push('paid');
   if (cats.includes('transport') && t.wheelchair === 'no') f.push('nowc');
-  if (cats.includes('publictoilets') || cats.includes('carparks')) {
-    if (t.wheelchair === 'no' || t['toilets:wheelchair'] === 'no') f.push('nowc'); else if (!t.wheelchair && cats[0] === 'publictoilets') f.push('unknown');
+  if (cats.includes('fuel') && (t.self_service === 'no' || yes(t.full_service))) f.push('fuelhelp');
+  if (cats.includes('publictoilets') || cats.includes('carparks') || cats.includes('fuel')) {
+    if (t.wheelchair === 'no' || t['toilets:wheelchair'] === 'no') f.push('nowc'); else if (!t.wheelchair && ['publictoilets', 'fuel'].includes(cats[0])) f.push('unknown');
   }
   return f;
 }
@@ -149,12 +152,12 @@ function fromOsm(e) {
     kind, kindLabel: kind ? KIND[kind][0] : '', icon: kind ? KIND[kind][1] : '', tfac,
     stopRef: kind === 'bus' || kind === 'coach' ? ind : '', crs: t['ref:crs'] || '', operator: t.operator || t.network || '',
     routes: e.tt?.[1] || (t.route_ref || '').replace(/;/g, ' '), tt: e.tt ? e.tt.slice(2) : null, modes: e.tt?.[0] || '', ta: e.ta || null,
-    name: kind && !t.name ? KIND[kind][0] : t.name || ({ toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
+    name: kind && !t.name ? KIND[kind][0] : t.name || (cats[0] === 'fuel' && t.brand ? t.brand + ' petrol station' : '') || ({ fuel: 'Petrol station', toilets: 'Accessible toilet', changing: 'Changing Places toilet', publictoilets: 'Public toilet', parking: 'Blue Badge parking', carparks: 'Car park' }[cats[0]] || CAT[cats[0]].label),
     feats: osmFeatures(t, cats), address: addr, phone: t.phone || t['contact:phone'] || '',
     website: t.website || t['contact:website'] || '', hours: t.opening_hours || '',
     notes: [e.info, t['wheelchair:description'], t['toilets:wheelchair:description'], t['deaf:description'], t['blind:description']].filter(Boolean).join(' '),
     checked: t['check_date:wheelchair'] || t.check_date || t['survey:date'] || '',
-    mz: kind === 'bus' || kind === 'coach' ? 16 : kind ? 13 : t.name ? 13 : cats[0] === 'carparks' ? 16 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
+    mz: kind === 'bus' || kind === 'coach' ? 16 : kind ? 13 : t.name ? 13 : cats[0] === 'carparks' ? 16 : cats[0] === 'fuel' ? 13 : ['parking', 'publictoilets'].includes(cats[0]) ? 15 : 14,
     spaces: [t.capacity && t.capacity + ' spaces', /^\d+$/.test(t['capacity:disabled'] || '') && t['capacity:disabled'] + ' Blue Badge'].filter(Boolean).join(', '),
     fee: t.fee === 'no' ? 'Free' : t.fee === 'yes' ? 'Charge applies' + (t.charge ? ' (' + t.charge + ')' : '') : ''
   };
@@ -164,7 +167,7 @@ function fromOsm(e) {
 // A place counts as verified when its access for disabled people is actually recorded.
 const VERIFIED = ['wheelchair', 'partial', 'toilet', 'changing', 'radar', 'parking'];
 // Stations and stops are always shown, with their access recorded or "not recorded".
-const isVerified = p => p.src !== 'osm' || !!p.kind || p.feats.some(f => VERIFIED.includes(f));
+const isVerified = p => p.src !== 'osm' || !!p.kind || p.cats.includes('fuel') || p.feats.some(f => VERIFIED.includes(f));
 
 return { KIND, transportKind, VERIFIED, isVerified, CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
 })();
