@@ -3,4 +3,4 @@
 set -e
 cd "$(dirname "$0")/.."
 rm -rf www && mkdir www
-cp -r app.js classify.js style.css index.html manifest.webmanifest sw.js icon.svg icon-512.png apple-touch-icon.png vendor data www/
+cp -r app.js classify.js config.js style.css index.html manifest.webmanifest sw.js icon.svg icon-512.png apple-touch-icon.png vendor data www/

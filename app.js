@@ -85,6 +85,44 @@ async function liveLifts(p) {
     if (el) el.textContent = 'Live lift status is not available right now.';
   }
 }
+// Google's accessibility details for a named place, asked live (Google's terms: show with credit, never store).
+const GKEY = 'accessmap-gkey';
+const googleKey = () => { try { return localStorage.getItem(GKEY) || window.ACCESSMAP_CONFIG?.googleKey || ''; } catch { return ''; } };
+const GENERIC = /^(Accessible toilet|Changing Places toilet|Public toilet|Blue Badge parking|Car park)$/;
+const gCache = new Map();
+async function googleAccess(p) {
+  const box = $('#d-google');
+  if (!box) return;
+  box.innerHTML = '<section class="pc-tt pc-ta" aria-label="Accessibility on Google Maps"><h3>Accessibility on Google Maps</h3><p class="hint" role="status">Checking Google…</p></section>';
+  let g = gCache.get(p.id), msg = '';
+  if (g === undefined) {
+    try {
+      const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': googleKey(), 'X-Goog-FieldMask': 'places.displayName,places.location,places.accessibilityOptions,places.googleMapsUri' },
+        body: JSON.stringify({ textQuery: p.name, maxResultCount: 3, locationBias: { circle: { center: { latitude: p.lat, longitude: p.lon }, radius: 100 } } })
+      });
+      if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'key' : 'net');
+      const near = ((await r.json()).places || []).map(x => [x, L.latLng(x.location.latitude, x.location.longitude).distanceTo([p.lat, p.lon])])
+        .filter(([, d]) => d <= 150).sort((a, b) => a[1] - b[1]);
+      g = near.length ? near[0][0] : null;
+      gCache.set(p.id, g);
+    } catch (e) {
+      msg = e.message === 'key' ? 'Google did not accept the key. Check it under Filters.' : 'Google accessibility info is not available right now.';
+    }
+  }
+  if (selected !== p || !$('#d-google')) return;
+  const a = g?.accessibilityOptions || {}, yn = v => v === true ? 'Yes' : v === false ? 'No' : '';
+  const rows = [['Wheelchair-accessible entrance', a.wheelchairAccessibleEntrance], ['Accessible toilet', a.wheelchairAccessibleRestroom],
+    ['Accessible parking', a.wheelchairAccessibleParking], ['Wheelchair-accessible seating', a.wheelchairAccessibleSeating]].filter(r => yn(r[1]));
+  const body = msg ? `<p class="hint">${esc(msg)}</p>`
+    : !g ? '<p class="hint">Google has no matching place here.</p>'
+    : !rows.length ? '<p class="hint">Google has no accessibility details for this place yet.</p>'
+    : `<table><tbody>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td class="${v ? 'yes' : 'no'}">${yn(v)}</td></tr>`).join('')}</tbody></table>`;
+  $('#d-google').innerHTML = `<section class="pc-tt pc-ta" aria-label="Accessibility on Google Maps"><h3>Accessibility on Google Maps</h3>${body}
+    ${g?.googleMapsUri ? `<p class="hint"><a href="${esc(g.googleMapsUri)}" target="_blank" rel="noopener">Open in Google Maps</a></p>` : ''}
+    <p class="gcredit">Google Maps</p></section>`;
+}
 const when = p => { const o = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }; const s = p.start ? new Date(p.start).toLocaleString('en-GB', o) : ''; return s + (p.end ? ' to ' + new Date(p.end).toLocaleString('en-GB', new Date(p.end).toDateString() === new Date(p.start).toDateString() ? { hour: '2-digit', minute: '2-digit' } : o) : ''); };
 const fmtDist = m => m < 1000 ? Math.round(m / 10) * 10 + ' m' : (m / 1609.34).toFixed(m < 16000 ? 1 : 0) + ' mi';
 
@@ -273,12 +311,13 @@ function select(p) {
       <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       ${edit}
     </div>
-    ${ttCard(p)}${taCard(p)}
+    ${ttCard(p)}${taCard(p)}<div id="d-google"></div>
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
     ${info ? `<ul class="pc-info">${info}</ul>` : ''}
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
   d.hidden = false;
   if (p.ta) liveLifts(p);
+  if (googleKey() && !p.kind && !GENERIC.test(p.name)) googleAccess(p);
   $('#results').hidden = true;
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
@@ -543,6 +582,8 @@ $('#f-wc').addEventListener('change', e => setWc(e.target.checked));
 $('#blcchip').setAttribute('aria-pressed', !!st.blc);
 $('#blcchip').addEventListener('click', () => { st.blc = !st.blc; save(st); $('#blcchip').setAttribute('aria-pressed', st.blc); render(); });
 $('#wcchip').addEventListener('click', () => setWc(!$('#f-wc').checked));
+$('#gkey').value = (() => { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } })();
+$('#gkey').addEventListener('change', e => { try { e.target.value.trim() ? localStorage.setItem(GKEY, e.target.value.trim()) : localStorage.removeItem(GKEY); } catch {} gCache.clear(); });
 for (const id of ['#f-ver', '#f-full', '#f-free', '#f-feat', '#s-osm', '#s-mine']) $(id).addEventListener('change', () => { render(); fetchArea(); });
 $('#chips').addEventListener('click', ev => {
   const b = ev.target.closest('[data-cat]');

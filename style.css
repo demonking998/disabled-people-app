@@ -263,6 +263,10 @@ dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;p
 .pc-tt tr.today{background:var(--tint)}
 .pc-ta ul{margin:0;padding-left:20px;line-height:1.5}
 .pc-ta li{margin:2px 0}
+.pc-ta td.yes{color:#137333;font-weight:700}
+.pc-ta td.no{color:#a50e0e;font-weight:700}
+.gcredit{font-family:Roboto,Arial,sans-serif;font-size:.8rem;color:#5f6368;margin:6px 0 0}
+.filterbox input[type=password]{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;flex:1}
 .warn{color:#a50e0e;background:#fce8e6;border-radius:8px;padding:8px 10px;font-weight:700;margin:8px 0 0}
 .pc-tt tr.today th,.pc-tt tr.today td{font-weight:700;color:var(--blue-ink)}
 .list .sub.tt{color:var(--ink)}

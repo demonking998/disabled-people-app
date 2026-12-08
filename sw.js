@@ -1,6 +1,6 @@
 // Offline support: keeps the app shell available; map data always comes from the network.
 const CACHE = 'accessmap-v13';
-const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'icon.svg', 'icon-512.png', 'manifest.webmanifest', 'classify.js',
+const SHELL = ['./', 'index.html', 'style.css', 'app.js', 'icon.svg', 'icon-512.png', 'manifest.webmanifest', 'classify.js', 'config.js',
   'vendor/leaflet.js', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js', 'vendor/leaflet.css', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
