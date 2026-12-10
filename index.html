@@ -87,6 +87,19 @@
       <li>satellite view uses Google's sharper photos (switch on "Map Tiles API" for the key).</li>
     </ul>
     <p class="hint">Google charges after a free monthly allowance.</p>
+    <details class="howto">
+      <summary>How to get a Google key (about 10 minutes)</summary>
+      <ol class="hint">
+        <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a project</a> in Google Cloud. Sign in with your Google account and call it "Access Map".</li>
+        <li><a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Add billing</a> (a payment card). Google charges only after the free monthly allowance.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">Map Tiles API</a> and press <b>Enable</b>. This gives the sharper satellite photos.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Places API (New)</a> and press <b>Enable</b>. This gives the accessibility details.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, press <b>Create credentials</b>, then <b>API key</b>, and copy the key.</li>
+        <li>For safety, press <b>Edit</b> on the key. Under <b>API restrictions</b> choose <b>Restrict key</b>, tick only the two APIs above, and save.</li>
+        <li>Paste the key in the box below. The line under the box says if Google's photos are on.</li>
+      </ol>
+      <p class="hint">Don't share your key with anyone. It is only saved on this device.</p>
+    </details>
     <label class="sel">Key <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google key"></label>
     <p class="hint" id="gsat-status" role="status"></p>
   </fieldset>
