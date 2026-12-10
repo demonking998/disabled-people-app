@@ -57,6 +57,14 @@ Google's photos instead, usually sharper in UK towns, to zoom 20. The Google Map
 credits then show bottom left, as Google's rules require, and the photos are never stored. Google charges
 after a free monthly allowance. If Google refuses the key, the app goes back to Esri's photos.
 
+## Exact location
+
+The pin button (or tapping the blue "you are here" dot) opens **My exact location**; a long press anywhere on the map drops a pin with the same card. The card shows:
+
+- a **Plus Code** (Open Location Code, 11 characters, a box about 3 m across), worked out in the app with no internet and no key. Google Maps and Apple Maps search find it;
+- the **what3words** address, if a what3words API key is saved under Filters (or `what3wordsKey` in `config.js`). what3words only converts coordinates to words on its paid plans (Basic and up); its free plan has AutoSuggest only. Without a key the card links to the spot on what3words.com instead;
+- the coordinates, Share and Copy buttons, and how to register for emergencySMS (text "register" to 999).
+
 ## Phone and tablet apps
 
 The same app runs as an installed app on Android and on iPhone / iPad (Capacitor). All places and

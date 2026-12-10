@@ -120,6 +120,13 @@ ol.hint li{margin:0 0 6px}
 .howto{margin:10px 0 4px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 .howto summary{cursor:pointer;font-weight:600;color:var(--blue-ink);padding:6px 0}
 .howto[open] summary{margin-bottom:4px}
+.codes{margin:12px 16px 0;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:baseline}
+.codes dt{font-weight:600;color:var(--muted);font-size:.85rem}
+.codes dd{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.codes .code{font-size:1.15rem;font-weight:600;letter-spacing:.02em;user-select:all;overflow-wrap:anywhere}
+.codes .w3w{color:#e11f26}
+.codes .hint{margin:0}
+#detail > .hint{margin:12px 16px}
 .btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 18px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--blue-ink);cursor:pointer;font-weight:700;text-decoration:none}
 .btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
 .btn.small{min-height:38px;padding:4px 14px}

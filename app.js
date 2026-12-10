@@ -185,7 +185,7 @@ const satLayer = glLayer ? null : L.layerGroup([
   L.tileLayer(ESRI + 'Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxZoom: SAT_MAX_ZOOM, maxNativeZoom: 19, attribution: OSM_ATTR }),
 ]);
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
-let meMarker = null, meCircle = null;
+let meMarker = null, meCircle = null, meAcc = 0;
 const markers = new Map();
 // Optional: Google's satellite photos, much sharper in UK towns, with the same Google key as the
 // accessibility info ("Map Tiles API" switched on for it). Google's rules: show the Google Maps logo
@@ -376,6 +376,7 @@ function renderChips(counts = {}) {
 }
 
 function select(p) {
+  clearSpot();
   const prev = selected;
   selected = p;
   if (prev && markers.has(prev.id)) markers.get(prev.id).setIcon(iconFor(prev, false));
@@ -425,10 +426,71 @@ function select(p) {
   d.querySelector('h2').focus({ preventScroll: true });
 }
 function closeDetail() {
+  clearSpot();
   if (selected && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
   selected = null;
   $('#detail').hidden = true;
   $('#results').hidden = false;
+}
+
+// ---------- Exact location: Plus Code (free, works offline) and what3words (needs a what3words key) ----------
+const OLC = '23456789CFGHJMPQRVWX';
+// Open Location Code ("Plus Code") of 11 characters: a box about 3 m across. Google Maps and Apple Maps find it.
+function plusCode(lat, lng) {
+  let la = Math.floor(Math.round((Math.min(Math.max(lat, -90), 90) + 90) * 25e6 * 1e6) / 1e6);
+  let lo = Math.floor(Math.round((((lng + 180) % 360) + 360) % 360 * 8192e3 * 1e6) / 1e6);
+  la = Math.min(la, 180 * 25e6 - 1);
+  let c = '';
+  for (let i = 0; i < 5; i++) { c = OLC[(la % 5) * 4 + lo % 4] + c; la = Math.floor(la / 5); lo = Math.floor(lo / 4); }
+  for (let i = 0; i < 5; i++) { c = OLC[la % 20] + OLC[lo % 20] + c; la = Math.floor(la / 20); lo = Math.floor(lo / 20); }
+  return c.slice(0, 8) + '+' + c.slice(8, 11);
+}
+const W3KEY = 'accessmap-w3wkey';
+const w3wKey = () => { try { return localStorage.getItem(W3KEY) || window.ACCESSMAP_CONFIG?.what3wordsKey || ''; } catch { return ''; } };
+let spotMarker = null;
+function clearSpot() { if (spotMarker) { spotMarker.remove(); spotMarker = null; } }
+// The card for "my location" (blue dot / pin button) or a point long-pressed on the map.
+function showSpot(ll, mine, update) {
+  if (!ll) return;
+  if (selected && !selected.spot && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
+  clearSpot();
+  if (!mine) spotMarker = L.marker(ll, { icon: iconFor({ cats: [] }, true), title: 'Dropped pin', zIndexOffset: 1000 }).addTo(map);
+  const lat = ll.lat.toFixed(6), lon = ll.lng.toFixed(6), pc = plusCode(ll.lat, ll.lng);
+  selected = { id: 'spot', spot: true, mine, lat: ll.lat, lon: ll.lng, acc: mine ? meAcc : 0, pc, w3: '' };
+  const acc = Math.round(meAcc), gmaps = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
+  const d = $('#detail');
+  d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
+    <div class="pc-head"><h2 tabindex="-1">${mine ? 'My exact location' : 'Dropped pin'}</h2>
+    <p class="pc-cat">${mine ? `GPS accurate to about ${acc} m` : 'The point you pressed on the map'}</p>
+    ${mine && acc > 20 ? '<p class="pc-acc part"><span class="ms" aria-hidden="true">gps_not_fixed</span>Not precise yet. Go near a window or outside; the codes update by themselves.</p>' : ''}</div>
+    <div class="pc-acts">
+      <button class="act primary" type="button" id="s-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
+      <button class="act" type="button" id="s-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>
+      ${mine ? '' : `<a class="act" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>`}
+    </div>
+    <dl class="codes">
+      <dt>Plus Code</dt><dd><span class="code">${pc}</span><span class="hint">Marks a 3 m square. Type it into Google Maps or Apple Maps to find this exact spot. The app works it out even with no signal.</span></dd>
+      <dt>what3words</dt><dd id="s-w3w">${w3wKey() ? '<span class="hint">Finding the 3 words…</span>'
+        : `<a href="https://what3words.com/${lat},${lon}" target="_blank" rel="noopener">See the 3 words on what3words</a><span class="hint">To show them here, add a what3words key under Filters.</span>`}</dd>
+      <dt>Coordinates</dt><dd><span class="code">${lat}, ${lon}</span></dd>
+    </dl>
+    <p class="hint">In an emergency, call 999 and read out these codes. If you are deaf or cannot speak, register for emergencySMS now: text <b>register</b> to 999 and follow the replies.</p>`;
+  d.hidden = false;
+  $('#results').hidden = true;
+  if (w3wKey()) fetch(`https://api.what3words.com/v3/convert-to-3wa?coordinates=${lat},${lon}&language=en&key=${encodeURIComponent(w3wKey())}`)
+    .then(r => r.json()).then(j => {
+      if (!j.words) throw new Error(j.error?.message || '');
+      if (selected?.pc !== pc) return;
+      selected.w3 = j.words;
+      $('#s-w3w').innerHTML = `<span class="code w3w">///${esc(j.words)}</span><span class="hint">Near ${esc(j.nearestPlace || 'here')}. Most UK 999 services accept what3words.</span>`;
+    }).catch(e => { if (selected?.pc === pc) $('#s-w3w').innerHTML = `<span class="hint">what3words did not answer${e.message ? ': ' + esc(e.message) : ''}. Check your key under Filters.</span>`; });
+  if (update) return;
+  if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
+  $('#panel').scrollTop = 0;
+  d.querySelector('h2').focus({ preventScroll: true });
+}
+function spotText(p) {
+  return `${p.mine ? 'My location' : 'Location'}: Plus Code ${p.pc}${p.w3 ? ', what3words ///' + p.w3 : ''}, ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`;
 }
 
 // ---------- Loading OpenStreetMap data ----------
@@ -549,9 +611,10 @@ function locate(then) {
   watchId = navigator.geolocation.watchPosition(pos => {
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
     if (!UK_BOUNDS.contains(ll)) { say('You appear to be outside the UK. This map covers the UK only.'); return; }
-    me = ll;
+    me = ll; meAcc = pos.coords.accuracy;
+    if (selected?.mine && (ll.distanceTo([selected.lat, selected.lon]) > 3 || Math.abs(meAcc - selected.acc) > 5)) showSpot(ll, true, true);
     if (!meMarker) {
-      meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), title: 'You are here', zIndexOffset: 1000 }).addTo(map);
+      meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), title: 'You are here: tap for your exact location', zIndexOffset: 1000 }).addTo(map).on('click', () => showSpot(me, true));
       meCircle = L.circle(ll, { radius: pos.coords.accuracy, color: '#1a73e8', weight: 1, fillOpacity: .1 }).addTo(map);
     } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.coords.accuracy); }
     if (first) { first = false; if (then) then(ll); else nearMe(ll); }
@@ -647,6 +710,8 @@ function mergedMine() {
 // ---------- Events ----------
 map.on('moveend', onMove);
 map.on('click', ev => { if (adding) openForm(null, ev.latlng); });
+map.on('contextmenu', ev => { if (!adding) showSpot(ev.latlng, false); });
+$('#spot').addEventListener('click', () => me ? (map.setView(me, Math.max(map.getZoom(), 17)), showSpot(me, true)) : locate(ll => { map.setView(ll, 17); showSpot(ll, true); }));
 $('#search').addEventListener('submit', ev => { ev.preventDefault(); search($('#q').value); });
 $('#locate').addEventListener('click', () => locate());
 $('#add').addEventListener('click', () => setAdding(!adding));
@@ -683,6 +748,11 @@ $('#f-wc').addEventListener('change', e => setWc(e.target.checked));
 $('#blcchip').setAttribute('aria-pressed', !!st.blc);
 $('#blcchip').addEventListener('click', () => { st.blc = !st.blc; save(st); $('#blcchip').setAttribute('aria-pressed', st.blc); render(); });
 $('#wcchip').addEventListener('click', () => setWc(!$('#f-wc').checked));
+$('#w3wkey').value = (() => { try { return localStorage.getItem(W3KEY) || ''; } catch { return ''; } })();
+$('#w3wkey').addEventListener('change', e => {
+  try { e.target.value.trim() ? localStorage.setItem(W3KEY, e.target.value.trim()) : localStorage.removeItem(W3KEY); } catch {}
+  if (selected?.spot) showSpot(L.latLng(selected.lat, selected.lon), selected.mine, true);
+});
 $('#gkey').value = (() => { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } })();
 $('#gkey').addEventListener('change', e => {
   try { e.target.value.trim() ? localStorage.setItem(GKEY, e.target.value.trim()) : localStorage.removeItem(GKEY); localStorage.removeItem(GSAT); } catch {}
@@ -713,6 +783,12 @@ $('#detail').addEventListener('click', ev => {
   const p = selected, t = ev.target.closest('button');
   if (!t || !p) return;
   if (t.id === 'd-close') { closeDetail(); return; }
+  if (p.spot) {
+    const url = `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+    if (t.id === 's-share' && navigator.share) navigator.share({ title: 'My location', text: spotText(p), url }).catch(() => {});
+    else if (t.id === 's-share' || t.id === 's-copy') navigator.clipboard?.writeText(spotText(p) + ' ' + url).then(() => say('Location copied.'), () => say(spotText(p)));
+    return;
+  }
   if (t.id === 'd-share') {
     const url = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
     if (navigator.share) navigator.share({ title: p.name, text: p.name + (p.address ? ', ' + p.address : ''), url }).catch(() => {});

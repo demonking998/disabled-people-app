@@ -54,6 +54,7 @@
 <button id="layers2" class="layers2" type="button" aria-pressed="false" aria-label="Show satellite photos"><span class="ms" aria-hidden="true">layers</span></button>
 <div class="fabs">
   <button id="add" class="fab" type="button" aria-pressed="false" aria-label="Add a place or event"><span class="ms" aria-hidden="true">add_location_alt</span></button>
+  <button id="spot" class="fab" type="button" aria-label="My exact location: Plus Code and what3words to share"><span class="ms" aria-hidden="true">pin_drop</span></button>
   <button id="locate" class="fab blue" type="button" aria-label="Show places near me"><span class="ms" aria-hidden="true">my_location</span></button>
 </div>
 
@@ -102,6 +103,12 @@
     </details>
     <label class="sel">Key <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google key"></label>
     <p class="hint" id="gsat-status" role="status"></p>
+  </fieldset>
+  <fieldset>
+    <legend>what3words key (optional)</legend>
+    <p class="hint">Every location card already shows a free Plus Code that marks a 3 m square. With a what3words key it also shows the 3-word address (like ///filled.count.soap). what3words only gives these on a paid plan (Basic, about £8 a month); emergency services and many registered charities can ask for free access.
+      <a href="https://accounts.what3words.com/select-plan" target="_blank" rel="noopener">Get a what3words key</a></p>
+    <label class="sel">Key <input id="w3wkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your what3words key"></label>
   </fieldset>
   <div class="row">
     <button class="btn" type="button" id="export">Download my places</button>
