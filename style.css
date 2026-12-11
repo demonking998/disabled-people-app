@@ -19,6 +19,11 @@ LAYOUT: desktop has a 408px left panel under the search bar; phones and portrait
 [hidden]{display:none !important}
 html,body{height:100%;margin:0}
 html.big{font-size:20px}
+/* Stronger colours: black text, darker lines, underlined links, a bold yellow focus ring. */
+html.hc{--ink:light-dark(#000,#fff);--muted:light-dark(#000,#fff);--line:light-dark(#3c4043,#bdc1c6)}
+html.hc a{text-decoration:underline}
+html.hc :focus-visible{outline:3px solid #ffbf47!important;outline-offset:2px}
+html.hc .poi{box-shadow:0 0 0 2px #fff,0 0 0 4px #000}
 body{background:var(--bg2);color:var(--ink);font:1rem/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow:hidden}
 .ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;white-space:nowrap;letter-spacing:normal;text-transform:none;word-wrap:normal;direction:ltr;-webkit-font-smoothing:antialiased;font-feature-settings:"liga";overflow:hidden;width:1em;height:1em;flex:none}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}

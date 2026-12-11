@@ -5,7 +5,7 @@ Usage: python3 scripts/get_fonts.py
 """
 import os, re, urllib.request
 
-ICONS = ['accessible', 'account_balance', 'add_circle', 'add_location_alt', 'apartment', 'arrow_back', 'attractions', 'bed', 'call', 'close', 'content_copy', 'delete', 'directions', 'directions_boat', 'directions_bus', 'edit', 'event', 'explore', 'family_restroom', 'gps_not_fixed', 'info', 'language', 'layers', 'local_gas_station', 'local_hospital', 'local_parking', 'location_on', 'mic', 'my_location', 'near_me', 'park', 'payments', 'pin_drop', 'place', 'restaurant', 'schedule', 'school', 'search', 'share', 'shopping_bag', 'subway', 'text_increase', 'train', 'tram', 'tune', 'wc&display=block']
+ICONS = ['accessible', 'account_balance', 'add_circle', 'add_location_alt', 'apartment', 'arrow_back', 'attractions', 'bed', 'call', 'close', 'content_copy', 'contrast', 'delete', 'directions', 'directions_boat', 'directions_bus', 'edit', 'event', 'explore', 'family_restroom', 'gps_not_fixed', 'info', 'language', 'layers', 'local_gas_station', 'local_hospital', 'local_parking', 'location_on', 'mic', 'my_location', 'navigation', 'near_me', 'park', 'payments', 'pin_drop', 'place', 'restaurant', 'schedule', 'school', 'search', 'share', 'shopping_bag', 'sms', 'stop', 'subway', 'text_increase', 'train', 'tram', 'tune', 'volume_up', 'wc&display=block']
 URLS = ['https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap',
         'https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0&icon_names=' + ','.join(ICONS)]
 UA = {'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36'}

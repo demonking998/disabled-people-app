@@ -64,6 +64,13 @@ The pin button (or tapping the blue "you are here" dot) opens **My exact locatio
 - a **Plus Code** (Open Location Code, 11 characters, a box about 3 m across), worked out in the app with no internet and no key. Google Maps and Apple Maps search find it;
 - the **what3words** address, if a what3words API key is saved under Filters (or `what3wordsKey` in `config.js`). what3words only converts coordinates to words on its paid plans (Basic and up); its free plan has AutoSuggest only. Without a key the card links to the spot on what3words.com instead;
 - the coordinates, Share and Copy buttons, and how to register for emergencySMS (text "register" to 999).
+- a **Text** button that opens a text message with the location; with a carer's mobile saved under Filters it becomes **Text carer** and fills in their number.
+
+## Other help for disabled people
+
+- **Listen** on every card reads it aloud: the phone's own voice in the app (`@capacitor-community/text-to-speech`, as Android's WebView has no web speech), the browser's voice on the website.
+- **Stronger colours** (chip next to Larger text): black text, darker lines, underlined links, a yellow focus ring.
+- **Waze** next to Directions; **Book help: Passenger Assist** on National Rail station cards.
 
 ## Phone and tablet apps
 

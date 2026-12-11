@@ -46,7 +46,8 @@ function ttCard(p) {
   const routes = p.routes ? `<p class="routes"><span>Routes:</span> ${p.routes.split(' ').map(r => `<span class="rt">${esc(r)}</span>`).join(' ')}</p>` : '';
   const rail = (p.kind === 'rail' || p.kind === 'subway') && p.crs
     ? `<p class="row"><a class="btn small primary" href="https://www.nationalrail.co.uk/live-trains/departures/${esc(p.crs)}/" target="_blank" rel="noopener">Live departures</a>
-       <a class="btn small" href="https://www.nationalrail.co.uk/stations/${esc(p.crs)}/" target="_blank" rel="noopener">Station access &amp; opening times</a></p>` : '';
+       <a class="btn small" href="https://www.nationalrail.co.uk/stations/${esc(p.crs)}/" target="_blank" rel="noopener">Station access &amp; opening times</a>
+       <a class="btn small" href="https://www.nationalrail.co.uk/help-and-assistance/passenger-assist/" target="_blank" rel="noopener">Book help: Passenger Assist</a></p>` : '';
   const title = p.tt ? `First and last ${v} from here` : p.kind === 'rail' ? 'Trains' : p.kind === 'subway' ? 'Underground' : 'Services';
   return `<section class="pc-tt" aria-label="${esc(title)}"><h3>${esc(title)}</h3>${routes}
     ${rows.length ? `<table><thead><tr><th></th><th scope="col">First</th><th scope="col">Last</th></tr></thead><tbody>${rows.join('')}</tbody></table>
@@ -376,7 +377,7 @@ function renderChips(counts = {}) {
 }
 
 function select(p) {
-  clearSpot();
+  clearSpot(); stopTalking();
   const prev = selected;
   selected = p;
   if (prev && markers.has(prev.id)) markers.get(prev.id).setIcon(iconFor(prev, false));
@@ -408,9 +409,11 @@ function select(p) {
     ${ac ? `<p class="pc-acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</p>` : ''}</div>
     <div class="pc-acts">
       <a class="act primary" href="${dir}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>
+      <a class="act" href="${waze(p.lat, p.lon)}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">navigation</span></span>Waze</a>
       ${p.phone ? `<a class="act" href="tel:${esc(tel)}"><span class="c"><span class="ms" aria-hidden="true">call</span></span>Call</a>` : ''}
       ${web ? `<a class="act" href="${esc(web)}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">language</span></span>Website</a>` : ''}
       <button class="act" type="button" id="d-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
+      ${SAY_BTN}
       ${edit}
     </div>
     ${ttCard(p)}${taCard(p)}${fuelCard(p)}<div id="d-google"></div>
@@ -426,7 +429,7 @@ function select(p) {
   d.querySelector('h2').focus({ preventScroll: true });
 }
 function closeDetail() {
-  clearSpot();
+  clearSpot(); stopTalking();
   if (selected && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
   selected = null;
   $('#detail').hidden = true;
@@ -452,6 +455,7 @@ function clearSpot() { if (spotMarker) { spotMarker.remove(); spotMarker = null;
 // The card for "my location" (blue dot / pin button) or a point long-pressed on the map.
 function showSpot(ll, mine, update) {
   if (!ll) return;
+  if (!update) stopTalking();
   if (selected && !selected.spot && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
   clearSpot();
   if (!mine) spotMarker = L.marker(ll, { icon: iconFor({ cats: [] }, true), title: 'Dropped pin', zIndexOffset: 1000 }).addTo(map);
@@ -466,7 +470,10 @@ function showSpot(ll, mine, update) {
     <div class="pc-acts">
       <button class="act primary" type="button" id="s-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       <button class="act" type="button" id="s-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>
-      ${mine ? '' : `<a class="act" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>`}
+      <a class="act" id="s-sms" href="${smsHref(selected)}"><span class="c"><span class="ms" aria-hidden="true">sms</span></span>${carer() ? 'Text carer' : 'Text'}</a>
+      ${mine ? '' : `<a class="act" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>
+      <a class="act" href="${waze(ll.lat, ll.lng)}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">navigation</span></span>Waze</a>`}
+      ${SAY_BTN}
     </div>
     <dl class="codes">
       <dt>Plus Code</dt><dd><span class="code">${pc}</span><span class="hint">Marks a 3 m square. Type it into Google Maps or Apple Maps to find this exact spot. The app works it out even with no signal.</span></dd>
@@ -482,12 +489,47 @@ function showSpot(ll, mine, update) {
       if (!j.words) throw new Error(j.error?.message || '');
       if (selected?.pc !== pc) return;
       selected.w3 = j.words;
+      $('#s-sms').href = smsHref(selected);
       $('#s-w3w').innerHTML = `<span class="code w3w">///${esc(j.words)}</span><span class="hint">Near ${esc(j.nearestPlace || 'here')}. Most UK 999 services accept what3words.</span>`;
     }).catch(e => { if (selected?.pc === pc) $('#s-w3w').innerHTML = `<span class="hint">what3words did not answer${e.message ? ': ' + esc(e.message) : ''}. Check your key under Filters.</span>`; });
   if (update) return;
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
   d.querySelector('h2').focus({ preventScroll: true });
+}
+const CARER = 'accessmap-carer';
+const carer = () => { try { return (localStorage.getItem(CARER) || '').replace(/[^\d+]/g, ''); } catch { return ''; } };
+const spotUrl = p => `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+// "?&body=" works for both Android and iPhone messages apps.
+const smsHref = p => `sms:${carer()}?&body=${encodeURIComponent(spotText(p) + ' ' + spotUrl(p))}`;
+const waze = (lat, lon) => `https://www.waze.com/ul?ll=${lat.toFixed(6)},${lon.toFixed(6)}&navigate=yes`;
+
+// ---------- Read aloud: the phone's own voice in the app, the browser's voice on the web ----------
+const nativeApp = () => !!(window.Capacitor?.isNativePlatform?.() && window.Capacitor.nativePromise);
+const SAY_BTN = nativeApp() || 'speechSynthesis' in window
+  ? '<button class="act" type="button" id="d-say"><span class="c"><span class="ms" aria-hidden="true">volume_up</span></span><span class="t">Listen</span></button>' : '';
+let talking = false;
+function stopTalking() {
+  if (!talking) return;
+  talking = false;
+  if (nativeApp()) window.Capacitor.nativePromise('TextToSpeech', 'stop', {}).catch(() => {}); else speechSynthesis.cancel();
+  const b = $('#d-say');
+  if (b) { b.querySelector('.ms').textContent = 'volume_up'; b.querySelector('.t').textContent = 'Listen'; }
+}
+function readAloud(b) {
+  if (talking) { stopTalking(); return; }
+  const d = $('#detail'), txt = e => { const c = e.cloneNode(true); c.querySelectorAll('.ms').forEach(x => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  const q = sel => [...d.querySelectorAll(sel)].map(txt).filter(Boolean);
+  const spell = code => code.split('+').map(x => x.split('').join(' ')).join(', plus, ');
+  const p = selected;
+  const text = (p.spot
+    ? [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), 'Plus Code: ' + spell(p.pc), p.w3 ? 'what3words: ' + p.w3.split('.').join(', ') : '']
+    : [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), ...q('.pc-feats li'), ...q('.pc-info li > span:last-child')]).filter(Boolean).join('. ');
+  talking = true;
+  b.querySelector('.ms').textContent = 'stop'; b.querySelector('.t').textContent = 'Stop';
+  const done = () => { if (talking) stopTalking(); };
+  if (nativeApp()) window.Capacitor.nativePromise('TextToSpeech', 'speak', { text, lang: 'en-GB', rate: 1, pitch: 1, volume: 1, category: 'playback' }).then(done, done);
+  else { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.onend = u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); }
 }
 function spotText(p) {
   return `${p.mine ? 'My location' : 'Location'}: Plus Code ${p.pc}${p.w3 ? ', what3words ///' + p.w3 : ''}, ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`;
@@ -737,6 +779,16 @@ $('#textsize').addEventListener('click', () => {
   $('#textsize').setAttribute('aria-pressed', st.big);
   setTimeout(() => map.invalidateSize(), 50);
 });
+$('#contrast').addEventListener('click', () => {
+  st.hc = !st.hc; save(st);
+  document.documentElement.classList.toggle('hc', st.hc);
+  $('#contrast').setAttribute('aria-pressed', st.hc);
+});
+$('#carer').value = (() => { try { return localStorage.getItem(CARER) || ''; } catch { return ''; } })();
+$('#carer').addEventListener('change', e => {
+  try { e.target.value.trim() ? localStorage.setItem(CARER, e.target.value.trim()) : localStorage.removeItem(CARER); } catch {}
+  if (selected?.spot) showSpot(L.latLng(selected.lat, selected.lon), selected.mine, true);
+});
 $('#lq').addEventListener('input', () => render());
 $('#f-feat').innerHTML = '<option value="">Any</option>' + FEATS.map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
 $('#f-ver').checked = st.ver !== false;
@@ -783,8 +835,9 @@ $('#detail').addEventListener('click', ev => {
   const p = selected, t = ev.target.closest('button');
   if (!t || !p) return;
   if (t.id === 'd-close') { closeDetail(); return; }
+  if (t.id === 'd-say') { readAloud(t); return; }
   if (p.spot) {
-    const url = `https://www.google.com/maps/search/?api=1&query=${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+    const url = spotUrl(p);
     if (t.id === 's-share' && navigator.share) navigator.share({ title: 'My location', text: spotText(p), url }).catch(() => {});
     else if (t.id === 's-share' || t.id === 's-copy') navigator.clipboard?.writeText(spotText(p) + ' ' + url).then(() => say('Location copied.'), () => say(spotText(p)));
     return;
@@ -833,6 +886,7 @@ function norm(p) {
 
 // ---------- Start ----------
 if (st.big) { document.documentElement.classList.add('big'); $('#textsize').setAttribute('aria-pressed', 'true'); }
+if (st.hc) { document.documentElement.classList.add('hc'); $('#contrast').setAttribute('aria-pressed', 'true'); }
 renderChips();
 fetch('data/places.json').then(r => r.ok ? r.json() : []).then(arr => {
   published = arr.map(p => norm({ ...p, src: 'published' })).filter(p => p.cats.length);

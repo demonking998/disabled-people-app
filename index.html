@@ -34,6 +34,7 @@
     <button id="wcchip" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">wc</span>Has accessible toilet</button>
     <button id="blcchip" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">payments</span>Blue Light Card</button>
     <button id="textsize" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">text_increase</span>Larger text</button>
+    <button id="contrast" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">contrast</span>Stronger colours</button>
     <span id="catchips" class="catchips"></span>
   </nav>
 </header>
@@ -103,6 +104,11 @@
     </details>
     <label class="sel">Key <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google key"></label>
     <p class="hint" id="gsat-status" role="status"></p>
+  </fieldset>
+  <fieldset>
+    <legend>Text my location to</legend>
+    <p class="hint">A carer's or family member's mobile number. The <b>Text carer</b> button on your location card then opens a text to them with your exact location, ready to send. The number is only saved on this device.</p>
+    <label class="sel">Mobile <input id="carer" type="tel" autocomplete="tel" placeholder="07…"></label>
   </fieldset>
   <fieldset>
     <legend>what3words key (optional)</legend>
