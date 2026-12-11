@@ -64,6 +64,8 @@ The pin button (or tapping the blue "you are here" dot) opens **My exact locatio
 - a **Plus Code** (Open Location Code, 11 characters, a box about 3 m across), worked out in the app with no internet and no key. Google Maps and Apple Maps search find it;
 - the **what3words** address, if a what3words API key is saved under Filters (or `what3wordsKey` in `config.js`). what3words only converts coordinates to words on its paid plans (Basic and up); its free plan has AutoSuggest only. Without a key the card links to the spot on what3words.com instead;
 - the coordinates, Share and Copy buttons, and how to register for emergencySMS (text "register" to 999).
+- every code is a link: the 3 words open what3words at that spot (`https://what3words.com/<lat>,<lon>` works without a key and shows the words there), the Plus Code opens Google Maps, the coordinates open the phone's map app (`geo:` on Android, Apple Maps on iPhone). An **Open in** row offers Any map app (Android), Google Maps, Apple Maps (Apple devices), Waze, what3words and OpenStreetMap. Place cards also show their Plus Code and a what3words link.
+- the search box takes Plus Codes (full, or short with a town: `VR44+GJH Gloucester`, decoded in the app), coordinates, and `///three.word.address` (looked up with a what3words key; without one the app offers to open it on what3words).
 - a **Text** button that opens a text message with the location; with a carer's mobile saved under Filters it becomes **Text carer** and fills in their number.
 
 ## Other help for disabled people

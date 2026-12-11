@@ -418,11 +418,15 @@ function select(p) {
     </div>
     ${ttCard(p)}${taCard(p)}${fuelCard(p)}<div id="d-google"></div>
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
-    ${info ? `<ul class="pc-info">${info}</ul>` : ''}
+    <ul class="pc-info">${info}<li class="loc"><span class="ms" aria-hidden="true">pin_drop</span><span><a href="${plusUrl(plusCode(p.lat, p.lon))}" target="_blank" rel="noopener">${plusCode(p.lat, p.lon)}</a> · <a id="d-w3" class="w3w" href="https://what3words.com/${p.lat.toFixed(6)},${p.lon.toFixed(6)}" target="_blank" rel="noopener">///${w3wKey() ? '…' : ' 3 words'}</a></span></li></ul>
     <p class="pc-src">${esc(src)}</p><div id="d-confirm"></div>`;
   d.hidden = false;
   if (p.ta) liveLifts(p);
   if (googleKey() && !p.kind && !GENERIC.test(p.name)) googleAccess(p);
+  if (w3wKey()) w3words(p.lat.toFixed(6), p.lon.toFixed(6)).then(j => {
+    const a = $('#d-w3'); if (selected !== p || !a) return;
+    a.textContent = '///' + j.words; a.href = 'https://what3words.com/' + j.words;
+  }).catch(() => { const a = $('#d-w3'); if (a && selected === p) a.textContent = '/// 3 words'; });
   $('#results').hidden = true;
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
@@ -453,7 +457,7 @@ const w3wKey = () => { try { return localStorage.getItem(W3KEY) || window.ACCESS
 let spotMarker = null;
 function clearSpot() { if (spotMarker) { spotMarker.remove(); spotMarker = null; } }
 // The card for "my location" (blue dot / pin button) or a point long-pressed on the map.
-function showSpot(ll, mine, update) {
+function showSpot(ll, mine, update, sub) {
   if (!ll) return;
   if (!update) stopTalking();
   if (selected && !selected.spot && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
@@ -465,33 +469,33 @@ function showSpot(ll, mine, update) {
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${mine ? 'My exact location' : 'Dropped pin'}</h2>
-    <p class="pc-cat">${mine ? `GPS accurate to about ${acc} m` : 'The point you pressed on the map'}</p>
+    <p class="pc-cat">${mine ? `GPS accurate to about ${acc} m` : sub || 'The point you pressed on the map'}</p>
     ${mine && acc > 20 ? '<p class="pc-acc part"><span class="ms" aria-hidden="true">gps_not_fixed</span>Not precise yet. Go near a window or outside; the codes update by themselves.</p>' : ''}</div>
     <div class="pc-acts">
       <button class="act primary" type="button" id="s-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       <button class="act" type="button" id="s-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>
       <a class="act" id="s-sms" href="${smsHref(selected)}"><span class="c"><span class="ms" aria-hidden="true">sms</span></span>${carer() ? 'Text carer' : 'Text'}</a>
       ${mine ? '' : `<a class="act" href="https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">directions</span></span>Directions</a>
-      <a class="act" href="${waze(ll.lat, ll.lng)}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">navigation</span></span>Waze</a>`}
+`}
       ${SAY_BTN}
     </div>
     <dl class="codes">
-      <dt>Plus Code</dt><dd><span class="code">${pc}</span><span class="hint">Marks a 3 m square. Type it into Google Maps or Apple Maps to find this exact spot. The app works it out even with no signal.</span></dd>
-      <dt>what3words</dt><dd id="s-w3w">${w3wKey() ? '<span class="hint">Finding the 3 words…</span>'
-        : `<a href="https://what3words.com/${lat},${lon}" target="_blank" rel="noopener">See the 3 words on what3words</a><span class="hint">To show them here, add a what3words key under Filters.</span>`}</dd>
-      <dt>Coordinates</dt><dd><span class="code">${lat}, ${lon}</span></dd>
+      <dt>what3words</dt><dd id="s-w3w"><a class="code w3w" href="https://what3words.com/${lat},${lon}" target="_blank" rel="noopener">///${w3wKey() ? '…' : ' Tap to see the 3 words'}</a>
+        <span class="hint">${w3wKey() ? 'Finding the 3 words…' : 'Opens what3words at this exact spot; press Navigate there to go. To show the words here, add a what3words key under Filters.'}</span></dd>
+      <dt>Plus Code</dt><dd><a class="code" href="${plusUrl(pc)}" target="_blank" rel="noopener">${pc}</a><span class="hint">Marks a 3 m square. Tap to open it in Google Maps, or type it into any map app. The app works it out even with no signal.</span></dd>
+      <dt>Coordinates</dt><dd><a class="code" ${mapsLink(lat, lon, 'Pin')}>${lat}, ${lon}</a><span class="hint">Tap to open in your map app.</span></dd>
     </dl>
+    <div class="openin" role="group" aria-label="Open this spot in another map"><span>Open in</span>${openIn(lat, lon, mine ? 'My location' : 'Dropped pin')}</div>
+    <p class="hint">Tip: you can also type a Plus Code, ///3 words or coordinates into the search box to go there.</p>
     <p class="hint">In an emergency, call 999 and read out these codes. If you are deaf or cannot speak, register for emergencySMS now: text <b>register</b> to 999 and follow the replies.</p>`;
   d.hidden = false;
   $('#results').hidden = true;
-  if (w3wKey()) fetch(`https://api.what3words.com/v3/convert-to-3wa?coordinates=${lat},${lon}&language=en&key=${encodeURIComponent(w3wKey())}`)
-    .then(r => r.json()).then(j => {
-      if (!j.words) throw new Error(j.error?.message || '');
+  if (w3wKey()) w3words(lat, lon).then(j => {
       if (selected?.pc !== pc) return;
       selected.w3 = j.words;
       $('#s-sms').href = smsHref(selected);
-      $('#s-w3w').innerHTML = `<span class="code w3w">///${esc(j.words)}</span><span class="hint">Near ${esc(j.nearestPlace || 'here')}. Most UK 999 services accept what3words.</span>`;
-    }).catch(e => { if (selected?.pc === pc) $('#s-w3w').innerHTML = `<span class="hint">what3words did not answer${e.message ? ': ' + esc(e.message) : ''}. Check your key under Filters.</span>`; });
+      $('#s-w3w').innerHTML = `<a class="code w3w" href="https://what3words.com/${esc(j.words)}" target="_blank" rel="noopener">///${esc(j.words)}</a><span class="hint">Near ${esc(j.nearestPlace || 'here')}. Tap to open it on what3words. Most UK 999 services accept what3words.</span>`;
+    }).catch(e => { if (selected?.pc === pc) $('#s-w3w .hint').textContent = `what3words did not give the words${e.message ? ' (' + e.message + ')' : ''}. Check your key under Filters; the link above still works.`; });
   if (update) return;
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
@@ -524,7 +528,7 @@ function readAloud(b) {
   const p = selected;
   const text = (p.spot
     ? [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), 'Plus Code: ' + spell(p.pc), p.w3 ? 'what3words: ' + p.w3.split('.').join(', ') : '']
-    : [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), ...q('.pc-feats li'), ...q('.pc-info li > span:last-child')]).filter(Boolean).join('. ');
+    : [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), ...q('.pc-feats li'), ...q('.pc-info li:not(.loc) > span:last-child')]).filter(Boolean).join('. ');
   talking = true;
   b.querySelector('.ms').textContent = 'stop'; b.querySelector('.t').textContent = 'Stop';
   const done = () => { if (talking) stopTalking(); };
@@ -532,7 +536,73 @@ function readAloud(b) {
   else { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.onend = u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); }
 }
 function spotText(p) {
-  return `${p.mine ? 'My location' : 'Location'}: Plus Code ${p.pc}${p.w3 ? ', what3words ///' + p.w3 : ''}, ${p.lat.toFixed(6)}, ${p.lon.toFixed(6)}`;
+  const at = `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
+  return `${p.mine ? 'My location' : 'Location'}: ${p.w3 ? `///${p.w3} https://what3words.com/${p.w3}` : `3 words: https://what3words.com/${at}`} · Plus Code ${p.pc} · ${at.replace(',', ', ')} · Google Maps:`;
+}
+// Links that open a spot in map apps. Android's "geo:" link offers every map app on the phone.
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(navigator.userAgent);
+const plusUrl = pc => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pc)}`;
+const appleUrl = (lat, lon, label) => `https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(label)}`;
+const geoUrl = (lat, lon, label) => `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(label)})`;
+const mapsLink = (lat, lon, label) => ANDROID ? `href="${geoUrl(lat, lon, label)}"`
+  : `href="${IOS ? appleUrl(lat, lon, label) : `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`}" target="_blank" rel="noopener"`;
+function openIn(lat, lon, label) {
+  return [ANDROID && ['Any map app', geoUrl(lat, lon, label), true],
+    ['Google Maps', `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`],
+    IOS && ['Apple Maps', appleUrl(lat, lon, label)],
+    ['Waze', waze(+lat, +lon)],
+    ['what3words', `https://what3words.com/${lat},${lon}`],
+    ['OpenStreetMap', `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=19/${lat}/${lon}`]
+  ].filter(Boolean).map(([t, u, here]) => `<a class="btn small" href="${esc(u)}"${here ? '' : ' target="_blank" rel="noopener"'}>${t}</a>`).join('');
+}
+// what3words answers, kept for this visit so each spot is asked once.
+const w3cache = new Map();
+function w3words(lat, lon) {
+  const k = lat + ',' + lon;
+  if (!w3cache.has(k)) w3cache.set(k, fetch(`https://api.what3words.com/v3/convert-to-3wa?coordinates=${k}&language=en&key=${encodeURIComponent(w3wKey())}`)
+    .then(r => r.json()).then(j => { if (!j.words) throw new Error(j.error?.message || ''); return j; })
+    .catch(e => { w3cache.delete(k); throw e; }));
+  return w3cache.get(k);
+}
+// Plus Code -> the middle of its box. A short code ("VR44+GJH") is the match nearest to ref.
+function plusDecode(code, ref) {
+  const m = /^([2-9CFGHJMPQRVWX]{2,8})\+([2-9CFGHJMPQRVWX]{0,3})$/i.exec(code.replace(/\s/g, ''));
+  if (!m || m[1].length % 2 || m[2].length === 1) return null;
+  const pad = 8 - m[1].length;
+  if (pad && !ref) return null;
+  const all = ((pad ? plusCode(ref.lat, ref.lng).replace('+', '').slice(0, pad) : '') + m[1] + m[2]).toUpperCase();
+  let lat = -90, lng = -180, r = 20, latRes = 20, lngRes = 20;
+  for (let k = 0; k < Math.min(all.length, 10) / 2; k++) { lat += OLC.indexOf(all[2 * k]) * r; lng += OLC.indexOf(all[2 * k + 1]) * r; latRes = lngRes = r; r /= 20; }
+  if (all.length > 10) { latRes /= 5; lngRes /= 4; const g = OLC.indexOf(all[10]); lat += Math.floor(g / 4) * latRes; lng += (g % 4) * lngRes; }
+  lat += latRes / 2; lng += lngRes / 2;
+  if (pad) {
+    const R = Math.pow(20, 2 - pad / 2), h = R / 2;
+    if (ref.lat + h < lat && lat - R >= -90) lat -= R; else if (ref.lat - h > lat && lat + R <= 90) lat += R;
+    if (ref.lng + h < lng) lng -= R; else if (ref.lng - h > lng) lng += R;
+  }
+  return L.latLng(lat, lng);
+}
+// "///filled.count.soap" typed in the search box.
+async function findWords(words) {
+  if (w3wKey()) {
+    try {
+      const j = await (await fetch(`https://api.what3words.com/v3/convert-to-coordinates?words=${encodeURIComponent(words)}&key=${encodeURIComponent(w3wKey())}`)).json();
+      if (j.coordinates) { const ll = L.latLng(j.coordinates.lat, j.coordinates.lng); map.setView(ll, 18); showSpot(ll, false, false, '///' + words + ', the place you searched for'); say(''); return; }
+    } catch {}
+  }
+  // Without a what3words key the app cannot look the words up itself; what3words' own page shows the place.
+  clearSpot(); stopTalking();
+  selected = { id: 'words' };
+  const d = $('#detail');
+  d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
+    <div class="pc-head"><h2 tabindex="-1" class="w3w">///${esc(words)}</h2><p class="pc-cat">A what3words address</p></div>
+    <p class="openin"><a class="btn primary" href="https://what3words.com/${encodeURIComponent(words)}" target="_blank" rel="noopener">Open ///${esc(words)} on what3words</a></p>
+    <p class="hint">what3words shows the exact 3 m square; press <b>Navigate</b> there to go with Google Maps, Apple Maps or Waze. To jump to 3-word addresses inside this app, add a what3words key under Filters.</p>`;
+  d.hidden = false; $('#results').hidden = true;
+  if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
+  d.querySelector('h2').focus({ preventScroll: true });
+  say('');
 }
 
 // ---------- Loading OpenStreetMap data ----------
@@ -627,6 +697,17 @@ async function search(q) {
   if (!q) return;
   say('Searching…');
   try {
+    const pcm = /^([2-9CFGHJMPQRVWX]{2,8}\+[2-9CFGHJMPQRVWX]{0,3})(?:[\s,]+(.+))?$/i.exec(q);
+    if (pcm) {   // Plus Code, maybe a short one with a town: "VR44+GJH Gloucester"
+      let ref = map.getCenter();
+      if (pcm[2]) { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=gb&q=' + encodeURIComponent(pcm[2]))).json(); if (r[0]) ref = L.latLng(+r[0].lat, +r[0].lon); }
+      const ll = plusDecode(pcm[1], ref);
+      if (ll) { map.setView(ll, 18); showSpot(ll, false, false, 'Plus Code ' + pcm[1].toUpperCase() + ', the place you searched for'); say(''); return; }
+    }
+    const co = /^(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)$/.exec(q);
+    if (co) { const ll = L.latLng(+co[1], +co[2]); map.setView(ll, 18); showSpot(ll, false, false, 'The coordinates you searched for'); say(''); return; }
+    const w3 = /^(?:\/\/\/|w3w\.co\/|what3words\.com\/)?\s*([a-z]+\.[a-z]+\.[a-z]+)$/i.exec(q);
+    if (w3) { await findWords(w3[1].toLowerCase()); return; }
     if (/^[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}$/i.test(q)) {
       const r = await (await fetch('https://api.postcodes.io/postcodes/' + encodeURIComponent(q))).json();
       if (r.result) { map.setView([r.result.latitude, r.result.longitude], 16); return; }
