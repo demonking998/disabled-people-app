@@ -41,5 +41,7 @@
     <!-- "Near me": the map asks for your location only when you press the location button -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- lets the app notice when the phone goes offline (normal permission, no prompt) -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
 </manifest>

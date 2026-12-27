@@ -19,8 +19,6 @@
 <a class="skip" href="#panel">Skip to list of places</a>
 <h1 class="sr">Access Map UK: accessible places for disabled people</h1>
 
-<div id="map" role="application" aria-label="Map of accessible places"></div>
-
 <header class="top">
   <form id="search" class="searchbox" role="search">
     <span class="logo ms" aria-hidden="true">accessible</span>
@@ -39,33 +37,8 @@
   </nav>
 </header>
 
-<aside id="panel" class="panel" tabindex="-1" aria-label="Places">
-  <button id="handle" class="handle" type="button" aria-label="Show more of the list"><span></span></button>
-  <div id="detail" class="detail" hidden></div>
-  <div id="results">
-    <div class="rhead">
-      <p id="status" class="status" role="status" aria-live="polite">Loading map…</p>
-      <label class="lq"><span class="sr">Filter the list by name</span><input id="lq" type="search" placeholder="Filter this list by name" autocomplete="off"></label>
-    </div>
-    <ol id="list" class="list"></ol>
-  </div>
-</aside>
-
-<button id="layers" class="layers" type="button" aria-pressed="false"><span class="thumb" aria-hidden="true"></span><span class="lbl">Satellite</span></button>
-<button id="layers2" class="layers2" type="button" aria-pressed="false" aria-label="Show satellite photos"><span class="ms" aria-hidden="true">layers</span></button>
-<div class="fabs">
-  <button id="add" class="fab" type="button" aria-pressed="false" aria-label="Add a place or event"><span class="ms" aria-hidden="true">add_location_alt</span></button>
-  <button id="spot" class="fab" type="button" aria-label="My exact location: Plus Code and what3words to share"><span class="ms" aria-hidden="true">pin_drop</span></button>
-  <button id="locate" class="fab blue" type="button" aria-label="Show places near me"><span class="ms" aria-hidden="true">my_location</span></button>
-</div>
-
-<nav id="tabs" class="tabs" aria-label="Main">
-  <button type="button" data-tab="explore" aria-current="page"><span class="pill"><span class="ms" aria-hidden="true">explore</span></span>Explore</button>
-  <button type="button" data-tab="nearby"><span class="pill"><span class="ms" aria-hidden="true">near_me</span></span>Nearby</button>
-  <button type="button" data-tab="add"><span class="pill"><span class="ms" aria-hidden="true">add_circle</span></span>Contribute</button>
-  <button type="button" data-tab="filters"><span class="pill"><span class="ms" aria-hidden="true">tune</span></span>Filters</button>
-</nav>
-
+<!-- Page order = keyboard and screen-reader order: search and chips, Filters (opened by its chip), the notes,
+     the map buttons, the tab bar, the list, and the map with its hundreds of markers last. -->
 <section id="filterbox" class="card filterbox" hidden aria-labelledby="fb-title">
   <div class="cardhead"><h2 id="fb-title">Filters</h2><button class="iconbtn" type="button" id="fb-close" aria-label="Close filters"><span class="ms" aria-hidden="true">close</span></button></div>
   <fieldset>
@@ -120,12 +93,55 @@
     <button class="btn" type="button" id="export">Download my places</button>
     <label class="btn file">Import places.json<input type="file" id="import" accept=".json,application/json"></label>
   </div>
-  <p class="hint">Places you add are saved on this device. Download <code>places.json</code> and put it in the app's <code>data</code> folder so everyone sees them.</p>
+  <p id="fb-msg" class="cardmsg" role="status"></p>
+  <p class="hint">Places you add are saved on this device. Save <code>places.json</code> with the button above to keep a copy, and put it in the app's <code>data</code> folder so everyone sees them.</p>
 </section>
 
-<div id="addbanner" class="banner" hidden role="status">Tap the map where the place is
-  <button type="button" class="btn small" id="addhere">Use my location</button>
-  <button type="button" class="btn small" id="addcancel">Cancel</button></div>
+<div class="notes">
+  <div id="addbanner" class="banner" hidden role="status">Tap the map where the place is
+    <button type="button" class="btn small" id="addhere">Use my location</button>
+    <button type="button" class="btn small" id="addcancel">Cancel</button></div>
+  <div id="note" class="note" hidden><p id="note-t"></p><button type="button" id="note-x" class="iconbtn" aria-label="Hide this message"><span class="ms" aria-hidden="true">close</span></button></div>
+  <div id="offline" class="offline" hidden><p id="offline-t">No internet.</p><button type="button" id="offline-x" class="iconbtn" aria-label="Hide the no-internet note"><span class="ms" aria-hidden="true">close</span></button></div>
+</div>
+
+<button id="layers" class="layers" type="button" aria-pressed="false"><span class="thumb" aria-hidden="true"></span><span class="lbl">Satellite</span></button>
+<button id="layers2" class="layers2" type="button" aria-pressed="false" aria-label="Show satellite photos"><span class="ms" aria-hidden="true">layers</span></button>
+<div class="fabs">
+  <button id="add" class="fab" type="button" aria-pressed="false" aria-label="Add a place or event"><span class="ms" aria-hidden="true">add_location_alt</span></button>
+  <button id="spot" class="fab" type="button" aria-label="My exact location: Plus Code and what3words to share"><span class="ms" aria-hidden="true">pin_drop</span></button>
+  <button id="locate" class="fab blue" type="button" aria-label="Show places near me"><span class="ms" aria-hidden="true">my_location</span></button>
+</div>
+
+<nav id="tabs" class="tabs" aria-label="Main">
+  <button type="button" data-tab="explore" aria-current="page"><span class="pill"><span class="ms" aria-hidden="true">explore</span></span>Explore</button>
+  <button type="button" data-tab="nearby"><span class="pill"><span class="ms" aria-hidden="true">near_me</span></span>Nearby</button>
+  <button type="button" data-tab="add"><span class="pill"><span class="ms" aria-hidden="true">add_circle</span></span>Contribute</button>
+  <button type="button" data-tab="filters"><span class="pill"><span class="ms" aria-hidden="true">tune</span></span>Filters</button>
+</nav>
+
+<aside id="panel" class="panel" tabindex="-1" aria-label="Places">
+  <button id="handle" class="handle" type="button" aria-label="Show more of the list"><span></span></button>
+  <div id="detail" class="detail" hidden></div>
+  <div id="results">
+    <div class="rhead">
+      <p id="status" class="status" role="status" aria-live="polite">Loading map…</p>
+      <label class="lq"><span class="sr">Filter the list by name</span><input id="lq" type="search" placeholder="Filter this list by name" autocomplete="off"></label>
+    </div>
+    <ol id="list" class="list"></ol>
+  </div>
+</aside>
+
+<div id="map" role="application" aria-label="Map of accessible places"></div>
+
+<dialog id="copydlg" aria-labelledby="copy-h">
+  <form method="dialog">
+    <h2 id="copy-h">Copy this by hand</h2>
+    <p class="hint" id="copy-d">This phone did not let the app copy it. The text is selected: use your phone's Copy, or press and hold the text. It stays here until you close this box.</p>
+    <textarea id="copy-t" readonly rows="6" aria-labelledby="copy-h" aria-describedby="copy-d"></textarea>
+    <div class="row end"><button class="btn primary" type="submit">Close</button></div>
+  </form>
+</dialog>
 
 <dialog id="dlg" aria-labelledby="dlg-title">
   <form id="placeform" method="dialog">
@@ -139,7 +155,7 @@
     <fieldset class="feats"><legend>Access features and cards accepted</legend><div id="pf-feats"></div></fieldset>
     <label>Address or postcode <input name="address" maxlength="200"></label>
     <label>Phone <input name="phone" type="tel" maxlength="40"></label>
-    <label>Website <input name="website" type="url" maxlength="300" placeholder="https://"></label>
+    <label>Website <input name="website" type="text" inputmode="url" autocomplete="url" maxlength="300" placeholder="www.example.org"></label>
     <label>Notes (entrance, toilet key, opening times, discounts…) <textarea name="notes" rows="3" maxlength="1000"></textarea></label>
     <p class="hint" id="pf-pos"></p>
     <div class="row end">
@@ -148,6 +164,8 @@
     </div>
   </form>
 </dialog>
+
+<p id="net-live" class="sr" role="status"></p>
 
 <script src="vendor/leaflet.js"></script>
 <script src="vendor/leaflet.markercluster.js"></script>

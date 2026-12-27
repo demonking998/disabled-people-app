@@ -34,9 +34,12 @@ and can be installed to a phone's home screen.
 
 ## Updating places
 - In the app: **Add place** → tap the map → fill in the form. Saved on that device.
-- **Filters → Download my places** gives `places.json`. Replace `data/places.json`
+- **Filters → Download my places** gives `places.json` (in the phone app the button is **Save or send my places**:
+  it opens the phone's share sheet with the file, for Save to Files, Drive, email…). Replace `data/places.json`
   with it and publish again; everyone then sees your places.
 - Wrong OpenStreetMap data: **Fix on OpenStreetMap** on the place, which improves it for everyone.
+- Something OpenStreetMap doesn't record (Blue Light Card, quiet hours…): **Add info** on the place copies it
+  into your own list with the form open.
 
 `places.json` is a list of:
 ```json
@@ -54,7 +57,9 @@ Publish free on GitHub Pages or Netlify. GPS needs **https**.
 Satellite view uses Esri World Imagery "Clarity" (free, no key): sharp to zoom 18, so satellite zoom stops at 19.
 With a Google key that has **Map Tiles API** switched on (Filters, or `config.js`), satellite view uses
 Google's photos instead, usually sharper in UK towns, to zoom 20. The Google Maps logo and Google's photo
-credits then show bottom left, as Google's rules require, and the photos are never stored. Google charges
+credits then show bottom left, above the other map credits (on tablets and computers just right of the list, where the
+other credits also wrap), as Google's rules require, and the
+photos are never stored. Google's accessibility details on place cards are asked each time a card opens and never kept. Google charges
 after a free monthly allowance. If Google refuses the key, the app goes back to Esri's photos.
 
 ## Exact location
@@ -73,12 +78,40 @@ The pin button (or tapping the blue "you are here" dot) opens **My exact locatio
 - **Listen** on every card reads it aloud: the phone's own voice in the app (`@capacitor-community/text-to-speech`, as Android's WebView has no web speech), the browser's voice on the website.
 - **Stronger colours** (chip next to Larger text): black text, darker lines, underlined links, a yellow focus ring.
 - **Waze** next to Directions; **Book help: Passenger Assist** on National Rail station cards.
+- Listen also reads today's first and last times, TfL step-free facts and lift faults, help to refuel and Google's accessibility details.
+- Keyboard and screen readers: the search box, Filters, the notes, the map buttons and the tab bar come before the list,
+  and the map with its markers comes last; focus stays put when the map or list redraws, and closing a card goes back
+  to that place in the list. Messages stay until replaced or closed (a progress message such as "Finding your
+  location…" goes once the job is done), and never cover the map credits, Google's logo or a button: in Filters
+  while it is open, on an open card just under its buttons ("Location copied"), otherwise at the top of the list, and
+  on phones with the list closed also in a note under the search bar with a close button. Screen readers hear each
+  once. If the phone will not copy, the text is shown selected in a box that stays open, to copy by hand.
+- Filters takes the list's place: on phones and upright tablets it is a page of its own from the search bar to the tab
+  bar (no map shows beside it, so the map credits can hide), on tablets held sideways and computers it covers the list
+  on the left and the map keeps its credits. It closes when a card opens, on Near me, Contribute or another tab.
+- Small phones held sideways: search bar and chips in one row, the list on the left, the map buttons in one row
+  bottom right (bigger phones held sideways get the tablet layout). Buttons and the list keep clear of the notch,
+  the rounded corners and the Android navigation bar on either side. With the list at full height on an upright
+  phone or tablet, a bar fills the space behind the search bar, so no map shows without its credits.
+- With no internet a note says what still works (in the app: places, stops, Plus Codes; on the website: places
+  already loaded and Plus Codes). Screen readers hear it, also when the app opens with no internet, and hear "Back
+  online." when the connection returns. Its ×, Escape or Back (once nothing else is open) hides it until the next
+  time the connection drops. The map pictures reload when the connection comes back.
+- GPS stops while the app is in the background, to save battery, and starts again when you come back (only if it
+  was working: a refused permission is not asked again until you press the location button).
+- An old position is never shown as current: when the GPS has given nothing new for over a minute (indoors, or after
+  the app was in the background), the blue dot turns grey, the list says its distances are from where you were, and
+  My exact location says "Old position, from 14:02 (5 minutes ago)", also in what it shares, texts and reads out.
 
 ## Phone and tablet apps
 
 The same app runs as an installed app on Android and on iPhone / iPad (Capacitor). All places and
 timetables are built into the app, so they work without internet; the map pictures still need a connection.
-Needs Node 24 or newer.
+Needs Node 24 or newer. Native plugins: `@capacitor-community/text-to-speech` (Listen), `@capacitor/share`
+(the phone's share sheet for Share and for Save or send my places), `@capacitor/filesystem` (writes `places.json`
+into the app's own cache folder for that share sheet; no storage permission) and `@capacitor/app` (Android's Back
+button closes the open card, Filters or list first, and only then leaves the app). Run `npm install` and
+`npx cap sync` after changing them.
 
     npm install
     npm run www                  # copies the app into www/

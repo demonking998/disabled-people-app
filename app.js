@@ -20,6 +20,72 @@ const safeUrl = u => { try { const x = new URL(/^https?:\/\//i.test(u) ? u : 'ht
 const say = t => { $('#status').textContent = t; };
 const load = () => { try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch { return {}; } };
 const save = s => { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} };
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const ANDROID = /Android/.test(navigator.userAgent);
+const PHONE = matchMedia('(max-width:760px),(orientation:portrait) and (max-width:1100px)');   // the phone layout in style.css
+// In the phone app: is this native plugin built in? (after "npm install" and "npx cap sync")
+const hasPlugin = n => !!window.Capacitor?.PluginHeaders?.some(h => h.name === n);
+// Messages appear where people are looking and stay until they are replaced or closed (no time limit), and never
+// cover the map credits or Google's logo:
+// - while Filters is open (it covers the list and cards): in Filters, under Download / Import;
+// - a card is open: inside the card, under its buttons (the list's status line is hidden behind the card);
+// - otherwise the status line at the top of the list; on phones with the list closed nobody can see that line,
+//   so the message also shows in a note under the search bar, with a close button.
+// Screen readers hear each message once, from the Filters line, the card line or the status line (the note is not a
+// live region). A progress message ("Finding your location…") is taken away when the job is done (untell).
+// The connection's changes are read out from a line of their own (netSay), so a redraw of the list can't replace them.
+const msgLine = () => !$('#filterbox').hidden ? $('#fb-msg') : !$('#detail').hidden ? $('#d-msg') : null;
+function announce(t) {   // the Filters line, the card line or the status line only
+  const m = msgLine();
+  if (!m) { say(t); return; }
+  const put = () => {
+    m.textContent = t;
+    const box = m.closest('.card');   // Filters scrolls: keep the message in view, just under the button pressed
+    if (box) { const over = m.getBoundingClientRect().bottom - box.getBoundingClientRect().bottom; if (over > 0) box.scrollTop += over + 8; }
+  };
+  if (m.textContent !== t) put();
+  else { m.textContent = ''; setTimeout(put, 60); }   // the same message again is read out again
+}
+function tell(t) {
+  announce(t);
+  if (PHONE.matches && document.body.dataset.sheet === 'closed' && $('#filterbox').hidden) { $('#note-t').textContent = t; $('#note').hidden = false; }
+  else hideNote();
+}
+const hideNote = () => { $('#note').hidden = true; };
+function untell(t) {   // the job is done: take its progress message away wherever it still shows
+  for (const m of [$('#fb-msg'), $('#d-msg')]) if (m?.textContent === t) m.textContent = '';
+  if ($('#note-t').textContent === t) hideNote();
+  if ($('#status').textContent === t) render();
+}
+// After a close button: keyboard focus goes to the list, or to the map when the list is closed on a phone.
+const refocus = () => (PHONE.matches && document.body.dataset.sheet === 'closed' ? $('#map') : $('#panel')).focus({ preventScroll: true });
+// Copy text and say so. If the phone will not copy, the text is shown selected in a box that stays open,
+// so it can be copied by hand, read out or written down.
+async function copyText(t, done) {
+  try { await navigator.clipboard.writeText(t); tell(done); return; } catch {}
+  const f = document.activeElement, a = Object.assign(document.createElement('textarea'), { value: t, readOnly: true });
+  a.style.cssText = 'position:fixed;top:0;opacity:0';
+  document.body.append(a); a.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  a.remove(); f?.focus?.({ preventScroll: true });
+  if (ok) { tell(done); return; }
+  $('#copy-t').value = t;
+  $('#copydlg').showModal();
+  $('#copy-t').focus(); $('#copy-t').select();
+}
+// The phone's own share sheet in the app (@capacitor/share), the browser's on the web, otherwise copy.
+async function shareIt(title, text, url, done) {
+  if (hasPlugin('Share')) {
+    try { await window.Capacitor.nativePromise('Share', 'share', { title, text, url, dialogTitle: title }); return; }
+    catch (e) { if (/cancel/i.test(e?.message || '')) return; }
+  }
+  if (navigator.share) {
+    try { await navigator.share({ title, text, url }); return; }
+    catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  copyText(text + ' ' + url, done);
+}
 // ---------- Public transport times ----------
 const DAYS = ['Mon–Thu', 'Friday', 'Saturday', 'Sunday'];
 // The timetable day runs 04:00 to 03:59, so at 00:30 on Saturday "today" is still Friday.
@@ -90,27 +156,23 @@ async function liveLifts(p) {
 const GKEY = 'accessmap-gkey';
 const googleKey = () => { try { return localStorage.getItem(GKEY) || window.ACCESSMAP_CONFIG?.googleKey || ''; } catch { return ''; } };
 const GENERIC = /^(Accessible toilet|Changing Places toilet|Public toilet|Blue Badge parking|Car park|Petrol station)$/;
-const gCache = new Map();
 async function googleAccess(p) {
   const box = $('#d-google');
   if (!box) return;
   box.innerHTML = '<section class="pc-tt pc-ta" aria-label="Accessibility on Google Maps"><h3>Accessibility on Google Maps</h3><p class="hint" role="status">Checking Google…</p></section>';
-  let g = gCache.get(p.id), msg = '';
-  if (g === undefined) {
-    try {
-      const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': googleKey(), 'X-Goog-FieldMask': 'places.displayName,places.location,places.accessibilityOptions,places.googleMapsUri' },
-        body: JSON.stringify({ textQuery: p.name, maxResultCount: 3, locationBias: { circle: { center: { latitude: p.lat, longitude: p.lon }, radius: 100 } } })
-      });
-      if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'key' : 'net');
-      const near = ((await r.json()).places || []).map(x => [x, L.latLng(x.location.latitude, x.location.longitude).distanceTo([p.lat, p.lon])])
-        .filter(([, d]) => d <= 150).sort((a, b) => a[1] - b[1]);
-      g = near.length ? near[0][0] : null;
-      gCache.set(p.id, g);
-    } catch (e) {
-      msg = e.message === 'key' ? 'Google did not accept the key. Check it under Filters.' : 'Google accessibility info is not available right now.';
-    }
+  let g = null, msg = '';   // asked each time the card opens: Google's content is never kept
+  try {
+    const r = await fetch('https://places.googleapis.com/v1/places:searchText', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': googleKey(), 'X-Goog-FieldMask': 'places.displayName,places.location,places.accessibilityOptions,places.googleMapsUri' },
+      body: JSON.stringify({ textQuery: p.name, maxResultCount: 3, locationBias: { circle: { center: { latitude: p.lat, longitude: p.lon }, radius: 100 } } })
+    });
+    if (!r.ok) throw new Error(r.status === 400 || r.status === 403 ? 'key' : 'net');
+    const near = ((await r.json()).places || []).map(x => [x, L.latLng(x.location.latitude, x.location.longitude).distanceTo([p.lat, p.lon])])
+      .filter(([, d]) => d <= 150).sort((a, b) => a[1] - b[1]);
+    g = near.length ? near[0][0] : null;
+  } catch (e) {
+    msg = e.message === 'key' ? 'Google did not accept the key. Check it under Filters.' : 'Google accessibility info is not available right now.';
   }
   if (selected !== p || !$('#d-google')) return;
   const a = g?.accessibilityOptions || {}, yn = v => v === true ? 'Yes' : v === false ? 'No' : '';
@@ -154,9 +216,17 @@ let published = [];        // places from data/places.json
 let loadedBoxes = [], me = null, selected = null, adding = false, pendingPos = null, ctrl = null;
 
 // ---------- Map ----------
-const map = L.map('map', { minZoom: 5, maxZoom: 20, maxBounds: UK_BOUNDS.pad(0.2), maxBoundsViscosity: 0.8, zoomControl: false })
+// tapHold: a long press drops a pin on iPhone and iPad too (Leaflet only does this by itself in Safari, not in the app)
+const map = L.map('map', { minZoom: 5, maxZoom: 20, maxBounds: UK_BOUNDS.pad(0.2), maxBoundsViscosity: 0.8, zoomControl: false, tapHold: IOS })
   .setView([START.lat, START.lon], START.zoom);
 map.attributionControl.setPrefix(false);   // keeps the map credits to one short line on phones
+// Keyboard order inside the map: the zoom buttons and the credits' links come before the hundreds of markers
+map.getContainer().prepend(map.getContainer().querySelector('.leaflet-control-container'));
+// The credits line's height, so on phones the buttons and the scale bar sit above the credits instead of covering them.
+// Phones held sideways: the round buttons also sit above the scale bar and Google's logo and credits (bottom left).
+const attrBox = map.attributionControl.getContainer(), blBox = map.getContainer().querySelector('.leaflet-bottom.leaflet-left');
+const measure = () => { const r = document.documentElement.style; r.setProperty('--attr', attrBox.offsetHeight + 'px'); r.setProperty('--bl', blBox.offsetHeight + 'px'); };
+if (window.ResizeObserver) { const ro = new ResizeObserver(measure); ro.observe(attrBox); ro.observe(blBox); }
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // A clean, Google-Maps-like vector basemap from OpenFreeMap (free, no key), drawn with MapLibre.
 // Falls back to standard OpenStreetMap tiles where the device cannot draw vector maps (no WebGL).
@@ -187,7 +257,8 @@ const satLayer = glLayer ? null : L.layerGroup([
 ]);
 const cluster = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 40, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: true }).addTo(map);
 let meMarker = null, meCircle = null, meAcc = 0;
-const markers = new Map();
+const markers = new Map();   // place id -> its marker, kept between redraws
+let onMap = new Set();         // markers in the cluster now
 // Optional: Google's satellite photos, much sharper in UK towns, with the same Google key as the
 // accessibility info ("Map Tiles API" switched on for it). Google's rules: show the Google Maps logo
 // and Google's own photo credits with the photos, and don't store them (the app never does).
@@ -289,6 +360,24 @@ const iconFor = (p, sel) => {
   return L.divIcon({ className: '', iconSize: [26, 26], iconAnchor: [13, 13],
     html: `<div class="poi${p.src !== 'osm' ? ' mine' : ''}" style="background:${c.color}"><span class="ms" aria-hidden="true">${p.icon || c.icon}</span></div>` });
 };
+// Each place's marker is made once and kept, so moving the map only adds and removes the difference (smooth on phones).
+function markerFor(p) {
+  const sel = selected?.id === p.id, key = `${sel}|${catOf(p).id}|${p.icon || ''}|${p.src}`;
+  let m = markers.get(p.id);
+  if (!m) {
+    m = L.marker([p.lat, p.lon], { icon: iconFor(p, sel), title: p.name, keyboard: true, riseOnHover: true, zIndexOffset: sel ? 1000 : 0 });
+    m.on('click', () => select(m.place));
+    markers.set(p.id, m);
+  } else if (m.key !== key) m.setIcon(iconFor(p, sel)).setZIndexOffset(sel ? 1000 : 0);
+  if (m.place && m.place !== p) {   // the same place, edited on this device
+    if (!m.getLatLng().equals([p.lat, p.lon])) m.setLatLng([p.lat, p.lon]);
+    m.options.title = p.name;
+    m.getElement()?.setAttribute('title', p.name);
+  }
+  m.key = key; m.place = p;
+  return m;
+}
+const repaint = id => { const m = markers.get(id); if (m) markerFor(m.place); };   // after the selection changes
 // One-line access summary, like the rating line in Google Maps.
 function access(p) {
   const f = p.feats;
@@ -303,7 +392,8 @@ function access(p) {
 }
 function setSheet(s) {
   document.body.dataset.sheet = s;
-  setTab(s === 'closed' ? 'explore' : 'nearby');
+  if (s !== 'closed') hideNote();   // the list's status line, or the card, now shows the message
+  setTab(!$('#filterbox').hidden ? 'filters' : s === 'closed' ? 'explore' : 'nearby');
   $('#handle').setAttribute('aria-label', s === 'full' ? 'Show less of the list' : 'Show more of the list');
 }
 
@@ -333,18 +423,19 @@ function passes(p) {
 const origin = () => me || map.getCenter();
 
 // ---------- Render ----------
+let listHtml = '';
 function render() {
   const z = map.getZoom(), near = map.getBounds().pad(0.6);
   // Small unnamed things (car park bays, unnamed toilets) appear only when zoomed in, like Google Maps.
   const shown = allPlaces().filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= z));
-  cluster.clearLayers();
-  markers.clear();
-  cluster.addLayers(shown.filter(p => near.contains([p.lat, p.lon])).map(p => {
-    const m = L.marker([p.lat, p.lon], { icon: iconFor(p, selected?.id === p.id), title: p.name, keyboard: true, riseOnHover: true });
-    m.on('click', () => select(p));
-    markers.set(p.id, m);
-    return m;
-  }));
+  const want = new Set(), add = [], del = [];
+  for (const p of shown) if (near.contains([p.lat, p.lon])) want.add(markerFor(p));
+  for (const m of want) if (!onMap.has(m)) add.push(m);
+  for (const m of onMap) if (!want.has(m)) del.push(m);
+  if (del.length) cluster.removeLayers(del);
+  if (add.length) cluster.addLayers(add);
+  onMap = want;
+  if (markers.size > 8000) for (const [id, m] of markers) if (!want.has(m)) markers.delete(id);   // keeps memory small on phones
   const counts = {};
   const b = map.getBounds();
   const lq = $('#lq').value.trim().toLowerCase();
@@ -354,7 +445,7 @@ function render() {
   const o = L.latLng(origin());
   inView.forEach(p => { p._d = o.distanceTo([p.lat, p.lon]); });
   inView.sort((x, y) => x._d - y._d);
-  $('#list').innerHTML = inView.slice(0, 150).map(p => {
+  const html = inView.slice(0, 150).map(p => {
     const c = catOf(p), ac = access(p);
     return `<li><button type="button" data-id="${esc(p.id)}"><span>
       <span class="nm">${esc(p.name)}</span>
@@ -365,26 +456,36 @@ function render() {
       ${ac ? `<span class="acc ${ac[0]}"><span class="ms" aria-hidden="true">accessible</span>${ac[1]}</span>` : ''}
       </span><span class="dot" style="background:${c.color}"><span class="ms" aria-hidden="true">${p.icon || c.icon}</span></span></button></li>`;
   }).join('');
+  if (html !== listHtml) {   // redrawn only when it changed, and focus stays on the same place
+    const list = $('#list'), f = document.activeElement?.closest?.('#list [data-id]')?.dataset.id;
+    list.innerHTML = listHtml = html;
+    if (f) (list.querySelector(`[data-id="${CSS.escape(f)}"]`) || $('#panel')).focus({ preventScroll: true });
+  }
   if (!ctrl) {
     if (st.blc && !inView.length) say('No Blue Light Card places added in this area yet. When you know a place that takes the card, add it with the add-place button and tick “Blue Light Card discount”.');
     else if (map.getZoom() < MIN_ZOOM_TO_LOAD && !inView.length) say('Search a town or postcode, or press “Near me”, then zoom in to see accessible places.');
-    else say(((k, n) => `${n} ${$('#f-ver').checked ? 'verified ' : ''}place${n === 1 ? '' : 's'}${k ? ` and ${k} station${k === 1 ? '' : 's'} and stop${k === 1 ? '' : 's'}` : ''} in this area`)(inView.filter(p => p.kind).length, inView.filter(p => !p.kind).length) + `${me ? ', nearest to you first' : ''}.` + ((n => me && n ? ` Nearest: ${n.name}, ${fmtDist(n._d)} away.` : '')(inView.find(p => p.kind !== 'bus' && p.kind !== 'coach'))) + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
+    else say(((k, n) => `${n} ${$('#f-ver').checked ? 'verified ' : ''}place${n === 1 ? '' : 's'}${k ? ` and ${k} station${k === 1 ? '' : 's'} and stop${k === 1 ? '' : 's'}` : ''} in this area`)(inView.filter(p => p.kind).length, inView.filter(p => !p.kind).length) + `${me ? (gpsOld() ? `, nearest first to where you were at ${hm(meAt)}` : ', nearest to you first') : ''}.` + ((n => me && n ? ` Nearest: ${n.name}, ${fmtDist(n._d)} ${gpsOld() ? 'from there' : 'away'}.` : '')(inView.find(p => p.kind !== 'bus' && p.kind !== 'coach'))) + (map.getZoom() < MIN_ZOOM_TO_LOAD ? ' Zoom in to load more.' : ''));
   }
 }
-function renderChips(counts = {}) {
-  $('#catchips').innerHTML = CATS.map(c => `<button type="button" class="chip" data-cat="${c.id}" aria-pressed="${!st.off.includes(c.id)}">
-    <span class="ms" aria-hidden="true" style="color:${c.color}">${c.icon}</span>${esc(c.label)}${counts[c.id] ? ` <span class="n">${counts[c.id]}</span>` : ''}</button>`).join('');
+function renderChips(counts = {}) {   // made once, then updated in place so keyboard focus stays on the chip
+  const box = $('#catchips');
+  if (!box.firstChild) box.innerHTML = CATS.map(c => `<button type="button" class="chip" data-cat="${c.id}">
+    <span class="ms" aria-hidden="true" style="color:${c.color}">${c.icon}</span>${esc(c.label)}<span class="n"></span></button>`).join('');
+  for (const b of box.children) {
+    b.setAttribute('aria-pressed', !st.off.includes(b.dataset.cat));
+    b.querySelector('.n').textContent = counts[b.dataset.cat] ? ' ' + counts[b.dataset.cat] : '';
+  }
 }
 
 function select(p) {
-  clearSpot(); stopTalking();
+  clearSpot(); stopTalking(); closeFb();
   const prev = selected;
   selected = p;
-  if (prev && markers.has(prev.id)) markers.get(prev.id).setIcon(iconFor(prev, false));
-  if (markers.has(p.id)) markers.get(p.id).setIcon(iconFor(p, true)).setZIndexOffset(1000);
+  if (prev) repaint(prev.id);
+  if (markers.has(p.id)) markerFor(p);
   const c = catOf(p), ac = access(p);
   const cats = p.kind ? p.kindLabel + (p.stopRef ? ' ' + p.stopRef : '') : p.cats.map(x => CAT[x]?.label).filter(Boolean).join(' · ');
-  const dist = fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? ' away' : ' from map centre');
+  const dist = fmtDist(L.latLng(origin()).distanceTo([p.lat, p.lon])) + (me ? (gpsOld() ? ` from where you were at ${hm(meAt)}` : ' away') : ' from map centre');
   const feats = p.feats.filter(f => !['wheelchair', 'partial', 'nowc', 'unknown'].includes(f) || !ac)
     .map(f => `<li class="badge ${['partial', 'nowc', 'unknown', 'paid'].includes(f) ? (f === 'nowc' ? 'bad' : 'part') : 'ok'}">${esc(FEAT[f] || f)}</li>`).join('')
     + (p.tfac || []).map(f => `<li class="badge ok">${esc(f)}</li>`).join('');
@@ -399,7 +500,7 @@ function select(p) {
   const edit = p.src === 'osm' && ['naptan', 'council'].includes(p.osmType) ? ''
     : p.src === 'osm'
     ? `<a class="act" href="https://www.openstreetmap.org/edit?${p.osmType}=${p.osmId}" target="_blank" rel="noopener"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Fix</a>
-       <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>`
+       <button class="act" type="button" id="d-copy"><span class="c"><span class="ms" aria-hidden="true">add_circle</span></span>Add info</button>`
     : `<button class="act" type="button" id="d-edit"><span class="c"><span class="ms" aria-hidden="true">edit</span></span>Edit</button>
        <button class="act" type="button" id="d-del"><span class="c"><span class="ms" aria-hidden="true">delete</span></span>Delete</button>`;
   const src = p.osmType === 'naptan' ? 'From the national bus, tram and Underground timetables (Bus Open Data Service)' : p.osmType === 'council' ? `From ${p.operator} open data (Open Government Licence)` : p.src === 'osm' ? 'From OpenStreetMap' + (p.checked ? ', last checked on site ' + p.checked : '') + (dataDate ? ' (data of ' + dataDate + ')' : '') : p.src === 'mine' ? 'Added on this device' + (p.updated ? ', ' + p.updated.slice(0, 10) : '') : 'Added by Access Map UK' + (p.updated ? ', ' + p.updated.slice(0, 10) : '');
@@ -416,6 +517,7 @@ function select(p) {
       ${SAY_BTN}
       ${edit}
     </div>
+    <p id="d-msg" class="cardmsg" role="status"></p>
     ${ttCard(p)}${taCard(p)}${fuelCard(p)}<div id="d-google"></div>
     ${feats ? `<ul class="pc-feats" aria-label="Access features">${feats}</ul>` : ''}
     <ul class="pc-info">${info}<li class="loc"><span class="ms" aria-hidden="true">pin_drop</span><span><a href="${plusUrl(plusCode(p.lat, p.lon))}" target="_blank" rel="noopener">${plusCode(p.lat, p.lon)}</a> · <a id="d-w3" class="w3w" href="https://what3words.com/${p.lat.toFixed(6)},${p.lon.toFixed(6)}" target="_blank" rel="noopener">///${w3wKey() ? '…' : ' 3 words'}</a></span></li></ul>
@@ -434,10 +536,15 @@ function select(p) {
 }
 function closeDetail() {
   clearSpot(); stopTalking();
-  if (selected && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
+  const prev = selected, wasIn = $('#detail').contains(document.activeElement);
   selected = null;
+  if (prev) repaint(prev.id);
   $('#detail').hidden = true;
   $('#results').hidden = false;
+  if (wasIn) {   // keyboard and screen-reader focus goes back to the place in the list, not to the top of the page
+    const b = prev && $('#list').querySelector(`[data-id="${CSS.escape(String(prev.id))}"]`);
+    (b || $('#panel')).focus({ preventScroll: !b });
+  }
 }
 
 // ---------- Exact location: Plus Code (free, works offline) and what3words (needs a what3words key) ----------
@@ -459,18 +566,22 @@ function clearSpot() { if (spotMarker) { spotMarker.remove(); spotMarker = null;
 // The card for "my location" (blue dot / pin button) or a point long-pressed on the map.
 function showSpot(ll, mine, update, sub) {
   if (!ll) return;
-  if (!update) stopTalking();
-  if (selected && !selected.spot && markers.has(selected.id)) markers.get(selected.id).setIcon(iconFor(selected, false));
+  if (!update) { stopTalking(); closeFb(); }
+  const prev = selected;
   clearSpot();
   if (!mine) spotMarker = L.marker(ll, { icon: iconFor({ cats: [] }, true), title: 'Dropped pin', zIndexOffset: 1000 }).addTo(map);
   const lat = ll.lat.toFixed(6), lon = ll.lng.toFixed(6), pc = plusCode(ll.lat, ll.lng);
   selected = { id: 'spot', spot: true, mine, lat: ll.lat, lon: ll.lng, acc: mine ? meAcc : 0, pc, w3: '' };
-  const acc = Math.round(meAcc), gmaps = `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`;
-  const d = $('#detail');
+  if (prev && !prev.spot) repaint(prev.id);
+  const acc = Math.round(meAcc);
+  const d = $('#detail'), focusables = () => [...d.querySelectorAll('a[href],button')];
+  const fi = update ? focusables().indexOf(document.activeElement) : -1;   // GPS updates redraw the card: keep focus where it was
+  const msg = update ? $('#d-msg')?.textContent || '' : '';   // ... and the message under the buttons (not read out again)
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1">${mine ? 'My exact location' : 'Dropped pin'}</h2>
     <p class="pc-cat">${mine ? `GPS accurate to about ${acc} m` : sub || 'The point you pressed on the map'}</p>
-    ${mine && acc > 20 ? '<p class="pc-acc part"><span class="ms" aria-hidden="true">gps_not_fixed</span>Not precise yet. Go near a window or outside; the codes update by themselves.</p>' : ''}</div>
+    ${mine && acc > 20 ? '<p class="pc-acc part"><span class="ms" aria-hidden="true">gps_not_fixed</span>Not precise yet. Go near a window or outside; the codes update by themselves.</p>' : ''}
+    ${mine ? '<p class="pc-acc bad" id="s-old" hidden><span class="ms" aria-hidden="true">schedule</span><span></span></p>' : ''}</div>
     <div class="pc-acts">
       <button class="act primary" type="button" id="s-share"><span class="c"><span class="ms" aria-hidden="true">share</span></span>Share</button>
       <button class="act" type="button" id="s-copy"><span class="c"><span class="ms" aria-hidden="true">content_copy</span></span>Copy</button>
@@ -479,6 +590,7 @@ function showSpot(ll, mine, update, sub) {
 `}
       ${SAY_BTN}
     </div>
+    <p id="d-msg" class="cardmsg" role="status">${esc(msg)}</p>
     <dl class="codes">
       <dt>what3words</dt><dd id="s-w3w"><a class="code w3w" href="https://what3words.com/${lat},${lon}" target="_blank" rel="noopener">///${w3wKey() ? '…' : ' Tap to see the 3 words'}</a>
         <span class="hint">${w3wKey() ? 'Finding the 3 words…' : 'Opens what3words at this exact spot; press Navigate there to go. To show the words here, add a what3words key under Filters.'}</span></dd>
@@ -490,16 +602,19 @@ function showSpot(ll, mine, update, sub) {
     <p class="hint">In an emergency, call 999 and read out these codes. If you are deaf or cannot speak, register for emergencySMS now: text <b>register</b> to 999 and follow the replies.</p>`;
   d.hidden = false;
   $('#results').hidden = true;
+  markSay();
+  if (fi >= 0) focusables()[fi]?.focus({ preventScroll: true });
   if (w3wKey()) w3words(lat, lon).then(j => {
       if (selected?.pc !== pc) return;
       selected.w3 = j.words;
       $('#s-sms').href = smsHref(selected);
       $('#s-w3w').innerHTML = `<a class="code w3w" href="https://what3words.com/${esc(j.words)}" target="_blank" rel="noopener">///${esc(j.words)}</a><span class="hint">Near ${esc(j.nearestPlace || 'here')}. Tap to open it on what3words. Most UK 999 services accept what3words.</span>`;
     }).catch(e => { if (selected?.pc === pc) $('#s-w3w .hint').textContent = `what3words did not give the words${e.message ? ' (' + e.message + ')' : ''}. Check your key under Filters; the link above still works.`; });
-  if (update) return;
+  if (update) { if (mine) checkGps(); return; }
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
   $('#panel').scrollTop = 0;
   d.querySelector('h2').focus({ preventScroll: true });
+  if (mine) { oldSaid = ''; checkGps(); }   // opened while the position is old: said again
 }
 const CARER = 'accessmap-carer';
 const carer = () => { try { return (localStorage.getItem(CARER) || '').replace(/[^\d+]/g, ''); } catch { return ''; } };
@@ -517,8 +632,11 @@ function stopTalking() {
   if (!talking) return;
   talking = false;
   if (nativeApp()) window.Capacitor.nativePromise('TextToSpeech', 'stop', {}).catch(() => {}); else speechSynthesis.cancel();
+  markSay();
+}
+function markSay() {   // the Listen button shows Stop while the card is being read
   const b = $('#d-say');
-  if (b) { b.querySelector('.ms').textContent = 'volume_up'; b.querySelector('.t').textContent = 'Listen'; }
+  if (b) { b.querySelector('.ms').textContent = talking ? 'stop' : 'volume_up'; b.querySelector('.t').textContent = talking ? 'Stop' : 'Listen'; }
 }
 function readAloud(b) {
   if (talking) { stopTalking(); return; }
@@ -527,21 +645,20 @@ function readAloud(b) {
   const spell = code => code.split('+').map(x => x.split('').join(' ')).join(', plus, ');
   const p = selected;
   const text = (p.spot
-    ? [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), 'Plus Code: ' + spell(p.pc), p.w3 ? 'what3words: ' + p.w3.split('.').join(', ') : '']
-    : [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), ...q('.pc-feats li'), ...q('.pc-info li:not(.loc) > span:last-child')]).filter(Boolean).join('. ');
+    ? [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc:not([hidden])'), 'Plus Code: ' + spell(p.pc), p.w3 ? 'what3words: ' + p.w3.split('.').join(', ') : '']
+    : [...q('h2'), ...q('.pc-cat'), ...q('.pc-acc'), p.tt ? ttLine(p) : '', ...q('.pc-ta > p:not(.hint):not(.row):not([id])'), ...q('.pc-ta li'), ...q('#d-lifts'),
+       ...q('#d-google tr'), ...q('.pc-feats li'), ...q('.pc-info li:not(.loc) > span:last-child')]).filter(Boolean).join('. ');
   talking = true;
-  b.querySelector('.ms').textContent = 'stop'; b.querySelector('.t').textContent = 'Stop';
+  markSay();
   const done = () => { if (talking) stopTalking(); };
   if (nativeApp()) window.Capacitor.nativePromise('TextToSpeech', 'speak', { text, lang: 'en-GB', rate: 1, pitch: 1, volume: 1, category: 'playback' }).then(done, done);
   else { const u = new SpeechSynthesisUtterance(text); u.lang = 'en-GB'; u.onend = u.onerror = done; speechSynthesis.cancel(); speechSynthesis.speak(u); }
 }
 function spotText(p) {
   const at = `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
-  return `${p.mine ? 'My location' : 'Location'}: ${p.w3 ? `///${p.w3} https://what3words.com/${p.w3}` : `3 words: https://what3words.com/${at}`} · Plus Code ${p.pc} · ${at.replace(',', ', ')} · Google Maps:`;
+  return `${p.mine ? (gpsOld() ? `My location at ${hm(meAt)} (may be out of date)` : 'My location') : 'Location'}: ${p.w3 ? `///${p.w3} https://what3words.com/${p.w3}` : `3 words: https://what3words.com/${at}`} · Plus Code ${p.pc} · ${at.replace(',', ', ')} · Google Maps:`;
 }
 // Links that open a spot in map apps. Android's "geo:" link offers every map app on the phone.
-const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-const ANDROID = /Android/.test(navigator.userAgent);
 const plusUrl = pc => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pc)}`;
 const appleUrl = (lat, lon, label) => `https://maps.apple.com/?ll=${lat},${lon}&q=${encodeURIComponent(label)}`;
 const geoUrl = (lat, lon, label) => `geo:${lat},${lon}?q=${lat},${lon}(${encodeURIComponent(label)})`;
@@ -593,10 +710,13 @@ async function findWords(words) {
   }
   // Without a what3words key the app cannot look the words up itself; what3words' own page shows the place.
   clearSpot(); stopTalking();
+  const prev = selected;
   selected = { id: 'words' };
+  if (prev) repaint(prev.id);
   const d = $('#detail');
   d.innerHTML = `<div class="pc-top"><button class="iconbtn" type="button" id="d-close" aria-label="Back to the list"><span class="ms" aria-hidden="true">arrow_back</span></button></div>
     <div class="pc-head"><h2 tabindex="-1" class="w3w">///${esc(words)}</h2><p class="pc-cat">A what3words address</p></div>
+    <p id="d-msg" class="cardmsg" role="status"></p>
     <p class="openin"><a class="btn primary" href="https://what3words.com/${encodeURIComponent(words)}" target="_blank" rel="noopener">Open ///${esc(words)} on what3words</a></p>
     <p class="hint">what3words shows the exact 3 m square; press <b>Navigate</b> there to go with Google Maps, Apple Maps or Waze. To jump to 3-word addresses inside this app, add a what3words key under Filters.</p>`;
   d.hidden = false; $('#results').hidden = true;
@@ -695,6 +815,9 @@ async function fetchArea() {
 async function search(q) {
   q = q.trim();
   if (!q) return;
+  if (!$('#filterbox').hidden) toggleFilters(false, true);   // so the list, the map and the message about the search can be seen
+  if (!$('#detail').hidden) closeDetail();
+  hideNote();
   say('Searching…');
   try {
     const pcm = /^([2-9CFGHJMPQRVWX]{2,8}\+[2-9CFGHJMPQRVWX]{0,3})(?:[\s,]+(.+))?$/i.exec(q);
@@ -721,31 +844,73 @@ async function search(q) {
       const bb = r[0].boundingbox.map(Number);
       map.fitBounds([[bb[0], bb[2]], [bb[1], bb[3]]], { maxZoom: 16 });
       if (map.getZoom() < MIN_ZOOM_TO_LOAD) map.setZoom(MIN_ZOOM_TO_LOAD);
-    } else say(`No UK place found for “${q}”.`);
-  } catch { say('Search is not available right now. Check your connection.'); }
+    } else tell(`No UK place found for “${q}”.`);
+  } catch { tell('Search is not available right now. Check your connection.'); }
 }
 
-let watchId = null;
-function locate(then) {
-  if (!navigator.geolocation) { say('Your device does not share its location with this browser.'); return; }
-  say('Finding your location…');
-  let first = true;
+let watchId = null, gpsPaused = false, gpsOk = false;   // gpsOk: the device has given a position and permission was not refused since
+const FINDING = 'Finding your location…';
+// An old position is never shown as if it were current. Once the last GPS reading is over a minute old (indoors, in a
+// tunnel, or after the app was in the background), the blue dot turns grey, the list says its distances are from where
+// you were, and My exact location says how old the position is, also in what it shares, texts and reads out.
+const OLD_GPS = 60e3;
+let meAt = 0, wasOld = false, oldSaid = '';   // when the GPS gave the position shown; oldSaid: the warning, once said
+const gpsOld = () => !!me && Date.now() - meAt > OLD_GPS;
+const hm = t => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const ago = t => (m => m < 2 ? '1 minute ago' : m < 120 ? m + ' minutes ago' : Math.floor(m / 60) + ' hours ago')(Math.floor((Date.now() - t) / 60e3));
+function checkGps() {
+  if (document.hidden || !me) return;
+  const old = gpsOld(), icon = meMarker?.getElement();
+  if (old !== wasOld) {
+    wasOld = old;
+    icon?.firstElementChild?.classList.toggle('old', old);
+    meCircle?.setStyle({ color: old ? '#5f6368' : '#1a73e8' });
+    render();   // the list: "nearest first to where you were at 14:02"
+  }
+  const name = old ? `Your position at ${hm(meAt)}, ${ago(meAt)}: tap for details` : 'You are here: tap for your exact location';
+  if (icon && icon.title !== name) icon.title = name;
+  const line = $('#s-old'), t = `Old position, from ${hm(meAt)} (${ago(meAt)}). You may have moved since. ${watchId != null || gpsPaused ? 'Waiting for the GPS…' : 'Press My exact location to try again.'}`;
+  if (line) { line.hidden = !old; if (old && line.lastChild.textContent !== t) line.lastChild.textContent = t; }
+  if (selected?.mine) $('#s-sms').href = smsHref(selected);   // the text to a carer says when the position is from
+  if (old && selected?.mine && !oldSaid) tell(oldSaid = `No new GPS position since ${hm(meAt)}. You may have moved, so the codes on this card may be wrong.`);
+  else if (!old && oldSaid) { untell(oldSaid); oldSaid = ''; if (selected?.mine) tell('Your position is up to date again.'); }
+}
+setInterval(checkGps, 5000);
+function locate(then, quiet) {
+  if (!navigator.geolocation) { tell('Your device does not share its location with this browser.'); return; }
+  if (!quiet) tell(FINDING);
+  let first = true, outside = false, drawn = null;
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
-  watchId = navigator.geolocation.watchPosition(pos => {
+  const id = watchId = navigator.geolocation.watchPosition(pos => {
+    gpsOk = true;
     const ll = L.latLng(pos.coords.latitude, pos.coords.longitude);
-    if (!UK_BOUNDS.contains(ll)) { say('You appear to be outside the UK. This map covers the UK only.'); return; }
+    if (!UK_BOUNDS.contains(ll)) { if (!outside) tell('You appear to be outside the UK. This map covers the UK only.'); outside = true; return; }
+    outside = false;
     me = ll; meAcc = pos.coords.accuracy;
+    meAt = pos.timestamp > Date.now() - 864e5 && pos.timestamp < Date.now() + 6e4 ? Math.min(pos.timestamp, Date.now()) : Date.now();
     if (selected?.mine && (ll.distanceTo([selected.lat, selected.lon]) > 3 || Math.abs(meAcc - selected.acc) > 5)) showSpot(ll, true, true);
     if (!meMarker) {
       meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me"></div>', iconSize: [20, 20] }), title: 'You are here: tap for your exact location', zIndexOffset: 1000 }).addTo(map).on('click', () => showSpot(me, true));
       meCircle = L.circle(ll, { radius: pos.coords.accuracy, color: '#1a73e8', weight: 1, fillOpacity: .1 }).addTo(map);
     } else { meMarker.setLatLng(ll); meCircle.setLatLng(ll).setRadius(pos.coords.accuracy); }
-    if (first) { first = false; if (then) then(ll); else nearMe(ll); }
-    render();
+    checkGps();
+    if (first) { first = false; if (!quiet) untell(FINDING); if (then) then(ll); else nearMe(ll); }
+    if (!drawn || ll.distanceTo(drawn) > 10) { drawn = ll; render(); }   // distances in the list: redrawn every 10 m, not at every GPS reading
   }, err => {
-    say(err.code === 1 ? 'Location permission was refused. You can search for a place instead.' : 'Could not get your location. Try again or search instead.');
+    // Refused: stop this watch, so coming back to the app does not ask again. Pressing "Near me" still asks.
+    if (err.code === 1) { gpsOk = false; navigator.geolocation.clearWatch(id); if (watchId === id) watchId = null; }
+    // After a position has been found, a GPS drop-out (indoors, tunnels) is not reported as an error: the blue dot stays
+    // put, and once that position is over a minute old checkGps says so.
+    if (err.code === 1 || (first && !quiet)) tell(err.code === 1 ? 'Location permission was refused. You can search for a place instead.' : 'Could not get your location. Try again or search instead.');
   }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 });
 }
+// GPS uses a lot of battery: it stops while the app is in the background and starts again when you come back.
+// Only a GPS that has worked is paused and restarted, so a refusal, or a permission question still open, is left alone.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && watchId != null && gpsOk) { navigator.geolocation.clearWatch(watchId); watchId = null; gpsPaused = true; }
+  else if (!document.hidden && gpsPaused) { gpsPaused = false; locate(() => {}, true); }
+  checkGps();   // back after a while: the position shown is from before, and says so
+});
 
 // "Near me": load the area around the person, then frame the nearest accessible places.
 async function nearMe(ll) {
@@ -759,7 +924,7 @@ async function nearMe(ll) {
     .filter(p => passes(p) && (p.src !== 'osm' || (p.mz || 13) <= 15) && p.kind !== 'bus' && p.kind !== 'coach')
     .map(p => [p, ll.distanceTo([p.lat, p.lon])])
     .sort((a, b) => a[1] - b[1]).slice(0, 5);
-  if (!near.length) { map.setView(ll, 15); if (st.blc) return; say('No accessible places found near you with these filters. Try turning some filters off.'); return; }
+  if (!near.length) { map.setView(ll, 15); if (st.blc) return; tell('No accessible places found near you with these filters. Try turning some filters off.'); return; }
   map.fitBounds(L.latLngBounds([ll, ...near.map(([p]) => [p.lat, p.lon])]), { padding: [60, 60], maxZoom: 17 });
   if (map.getZoom() < 15) map.setView(ll, 15);
   if (['closed', 'peek'].includes(document.body.dataset.sheet)) setSheet('half');
@@ -768,6 +933,7 @@ async function nearMe(ll) {
 // ---------- Add / edit own places ----------
 function setAdding(on) {
   adding = on;
+  if (on) { closeFb(); hideNote(); if (PHONE.matches) setSheet('closed'); }   // phones: the whole map is free to tap
   $('#add').setAttribute('aria-pressed', on);
   $('#addbanner').hidden = !on;
   document.body.classList.toggle('adding', on);
@@ -775,7 +941,7 @@ function setAdding(on) {
 function openForm(p, ll) {
   const f = $('#placeform');
   f.reset();
-  $('#dlg-title').textContent = p ? 'Edit place' : 'Add an accessible place';
+  $('#dlg-title').textContent = !p ? 'Add an accessible place' : p.src === 'osm' ? 'Add what you know about this place' : 'Edit place';
   $('#pf-cat').innerHTML = CATS.map(c => `<option value="${c.id}">${esc(c.label)}</option>`).join('');
   $('#pf-feats').innerHTML = FEATS.map(([k, v]) => `<label><input type="checkbox" name="feat" value="${k}"${p?.feats.includes(k) ? ' checked' : ''}> ${esc(v)}</label>`).join('');
   if (p) for (const k of ['name', 'address', 'phone', 'website', 'notes']) f.elements[k].value = p[k] || '';
@@ -810,7 +976,7 @@ $('#placeform').addEventListener('submit', ev => {
   setAdding(false);
   render();
   select(p);
-  say(`Saved “${p.name}”.`);
+  tell(`Saved “${p.name}”.`);
 });
 $('#pf-cat').addEventListener('change', e => { $('#pf-when').hidden = e.target.value !== 'events'; });
 $('#pf-cancel').addEventListener('click', () => { $('#dlg').close(); setAdding(false); });
@@ -821,7 +987,7 @@ function removePlace(p) {
   save(st);
   closeDetail();
   render();
-  say(`Deleted “${p.name}”.`);
+  tell(`Deleted “${p.name}”.`);
 }
 
 function mergedMine() {
@@ -834,25 +1000,56 @@ function mergedMine() {
 map.on('moveend', onMove);
 map.on('click', ev => { if (adding) openForm(null, ev.latlng); });
 map.on('contextmenu', ev => { if (!adding) showSpot(ev.latlng, false); });
-$('#spot').addEventListener('click', () => me ? (map.setView(me, Math.max(map.getZoom(), 17)), showSpot(me, true)) : locate(ll => { map.setView(ll, 17); showSpot(ll, true); }));
+$('#spot').addEventListener('click', () => {
+  if (!me) { locate(ll => { map.setView(ll, 17); showSpot(ll, true); }); return; }
+  map.setView(me, Math.max(map.getZoom(), 17)); showSpot(me, true);
+  if (watchId == null && !gpsPaused) locate(() => {});   // the GPS had stopped (location refused): ask again
+});
 $('#search').addEventListener('submit', ev => { ev.preventDefault(); search($('#q').value); });
-$('#locate').addEventListener('click', () => locate());
+$('#locate').addEventListener('click', () => { closeFb(); if (selected) closeDetail(); locate(); });   // like the Nearby tab: the list shows the nearest places
 $('#add').addEventListener('click', () => setAdding(!adding));
 $('#addcancel').addEventListener('click', () => setAdding(false));
-$('#addhere').addEventListener('click', () => me ? openForm(null, me) : locate(ll => { map.setView(ll, 17); openForm(null, ll); }));
-function toggleFilters(open) {
+$('#addhere').addEventListener('click', () => me && !gpsOld() ? openForm(null, me) : locate(ll => { map.setView(ll, 17); openForm(null, ll); }));
+// Filters takes the list's place: on phones and upright tablets it is a page of its own over the map and the list
+// (style.css), on tablets held sideways and computers it covers the list on the left. What it covers can't be reached
+// with Tab or a screen reader while it is open.
+function toggleFilters(open, keepFocus) {
+  if (open) $('#fb-msg').textContent = '';   // an old Download / Import message is not shown again
   $('#filterbox').hidden = !open;
   $('#filters').setAttribute('aria-expanded', open);
+  fbPage();
+  setTab(open ? 'filters' : document.body.dataset.sheet === 'closed' ? 'explore' : 'nearby');
+  if (keepFocus) return;
   if (open) $('#f-full').focus(); else $('#filters').focus();
 }
+function fbPage() {
+  const open = !$('#filterbox').hidden;
+  document.body.classList.toggle('fbpage', open && PHONE.matches);
+  $('#panel').inert = open;
+  $('#map').inert = open && PHONE.matches;
+}
+PHONE.addEventListener?.('change', fbPage);   // an iPad turned round with Filters open
+const closeFb = () => { if (!$('#filterbox').hidden) toggleFilters(false, true); };   // a card, Near me or Contribute needs the map and the list
 $('#filters').addEventListener('click', () => toggleFilters($('#filterbox').hidden));
 $('#fb-close').addEventListener('click', () => toggleFilters(false));
 $('#handle').addEventListener('click', () => setSheet({ closed: 'half', peek: 'half', half: 'full', full: 'closed' }[document.body.dataset.sheet] || 'half'));
-document.addEventListener('keydown', e => {
-  if (e.key !== 'Escape') return;
-  if (!$('#filterbox').hidden) toggleFilters(false);
-  else if (selected) closeDetail();
-  else if (adding) setAdding(false);
+// Escape, and the Back button or gesture in the Android app: close what is open, one step at a time.
+function goBack() {
+  if ($('#copydlg').open) { $('#copydlg').close(); return true; }
+  if ($('#dlg').open) { $('#dlg').close(); setAdding(false); return true; }
+  if (!$('#filterbox').hidden) { toggleFilters(false); return true; }
+  if (adding) { setAdding(false); return true; }
+  if (!$('#note').hidden) { hideNote(); return true; }
+  if (!$('#detail').hidden) { closeDetail(); return true; }
+  if (PHONE.matches && document.body.dataset.sheet !== 'closed') { setSheet('closed'); return true; }
+  if ($('#offline').getClientRects().length) { closeNet(); return true; }   // the "No internet" note, when it is on screen
+  return false;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) goBack(); });
+$('#note-x').addEventListener('click', e => { const had = document.activeElement === e.currentTarget; hideNote(); if (had) refocus(); });
+// Needs @capacitor/app. Without this, Android's Back closes the whole app even when a card is open.
+if (hasPlugin('App') && window.Capacitor.addListener) window.Capacitor.addListener('App', 'backButton', () => {
+  if (!goBack()) window.Capacitor.nativePromise('App', 'minimizeApp', {}).catch(() => {});
 });
 $('#textsize').addEventListener('click', () => {
   st.big = !st.big; save(st);
@@ -889,7 +1086,6 @@ $('#w3wkey').addEventListener('change', e => {
 $('#gkey').value = (() => { try { return localStorage.getItem(GKEY) || ''; } catch { return ''; } })();
 $('#gkey').addEventListener('change', e => {
   try { e.target.value.trim() ? localStorage.setItem(GKEY, e.target.value.trim()) : localStorage.removeItem(GKEY); localStorage.removeItem(GSAT); } catch {}
-  gCache.clear();
   gsatMsg = '';
   setBase(st.sat);   // switches the satellite photos to Google's, or back to Esri's
 });
@@ -910,7 +1106,6 @@ $('#list').addEventListener('click', ev => {
   if (!p) return;
   map.setView([p.lat, p.lon], Math.max(map.getZoom(), 17));
   select(p);
-  setTimeout(() => select(p), 400);
 });
 $('#detail').addEventListener('click', ev => {
   const p = selected, t = ev.target.closest('button');
@@ -919,26 +1114,41 @@ $('#detail').addEventListener('click', ev => {
   if (t.id === 'd-say') { readAloud(t); return; }
   if (p.spot) {
     const url = spotUrl(p);
-    if (t.id === 's-share' && navigator.share) navigator.share({ title: 'My location', text: spotText(p), url }).catch(() => {});
-    else if (t.id === 's-share' || t.id === 's-copy') navigator.clipboard?.writeText(spotText(p) + ' ' + url).then(() => say('Location copied.'), () => say(spotText(p)));
+    if (t.id === 's-share') shareIt(p.mine ? 'My location' : 'Location', spotText(p), url, 'Location copied. Paste it into a message.');
+    else if (t.id === 's-copy') copyText(spotText(p) + ' ' + url, 'Location copied.');
     return;
   }
-  if (t.id === 'd-share') {
-    const url = `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
-    if (navigator.share) navigator.share({ title: p.name, text: p.name + (p.address ? ', ' + p.address : ''), url }).catch(() => {});
-    else navigator.clipboard?.writeText(p.name + ' ' + url).then(() => say('Link copied.'), () => say(url));
-  }
+  if (t.id === 'd-share') shareIt(p.name, p.name + (p.address ? ', ' + p.address : ''), `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`, 'Link copied. Paste it into a message.');
   if (t.id === 'd-edit') openForm(p);
   if (t.id === 'd-copy') openForm({ ...p, src: 'osm' });
   if (t.id === 'd-del') $('#d-confirm').innerHTML = `<p class="confirm">Delete “${esc(p.name)}”? <button class="btn small" type="button" id="d-yes">Yes, delete</button> <button class="btn small" type="button" id="d-no">Keep it</button></p>`;
   if (t.id === 'd-yes') removePlace(p);
   if (t.id === 'd-no') $('#d-confirm').innerHTML = '';
 });
-$('#export').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify(mergedMine(), null, 1)], { type: 'application/json' });
-  const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: 'places.json' });
-  document.body.append(a); a.click(); a.remove();
-  say(`Downloaded ${mergedMine().length} places as places.json.`);
+// Keep a copy of your places as places.json. The website downloads it. The phone app's web view cannot download
+// files, so the app saves it in its own storage (@capacitor/filesystem) and opens the share sheet
+// (@capacitor/share): Save to Files, Drive, email… Without those plugins the text is copied instead.
+const SAVE_IN_APP = nativeApp();
+if (SAVE_IN_APP) $('#export').textContent = 'Save or send my places';
+$('#export').addEventListener('click', async () => {
+  const mine = mergedMine(), json = JSON.stringify(mine, null, 1), what = `${mine.length} place${mine.length === 1 ? '' : 's'}`;
+  if (!SAVE_IN_APP) {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = Object.assign(document.createElement('a'), { href: url, download: 'places.json' });
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    tell(`Downloaded places.json with ${what}.`);
+    return;
+  }
+  if (hasPlugin('Filesystem') && hasPlugin('Share')) {
+    try {
+      const { uri } = await window.Capacitor.nativePromise('Filesystem', 'writeFile', { path: 'places.json', data: json, directory: 'CACHE', encoding: 'utf8' });
+      await window.Capacitor.nativePromise('Share', 'share', { title: 'places.json', files: [uri], dialogTitle: 'Save or send places.json' });
+      tell(`places.json with ${what} went to the app you chose.`);
+      return;
+    } catch (e) { if (/cancel/i.test(e?.message || '')) return; }   // closed without choosing: nothing to say
+  }
+  copyText(json, `This phone cannot save the file, so places.json (${what}) was copied as text. Paste it into a note or email to keep it.`);
 });
 $('#import').addEventListener('change', async ev => {
   const file = ev.target.files[0];
@@ -951,8 +1161,8 @@ $('#import').addEventListener('change', async ev => {
       st.places[p.id || 'p-' + Date.now().toString(36) + n] = norm({ ...p, src: 'mine' });
       n++;
     }
-    save(st); render(); say(`Imported ${n} places.`);
-  } catch { say('That file is not a valid places.json.'); }
+    save(st); render(); tell(`Imported ${n} places.`);
+  } catch { tell('That file is not a valid places.json.'); }
   ev.target.value = '';
 });
 
@@ -975,6 +1185,33 @@ fetch('data/places.json').then(r => r.ok ? r.json() : []).then(arr => {
 }).catch(() => render());
 render();
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) navigator.serviceWorker.register('sw.js').catch(() => {});
+// No internet: say what still works; when it comes back, reload the map pictures that failed.
+// The app has every place built in; the website only has the areas it has already loaded.
+const OFFLINE_OK = nativeApp() ? 'places, stops and Plus Codes still work' : 'places already loaded and Plus Codes still work';
+$('#offline-t').textContent = 'No internet: ' + OFFLINE_OK + '.';
+let netClosed = false;   // the note was closed with its × button; it comes back the next time the connection drops
+const netNote = () => { $('#offline').hidden = navigator.onLine || netClosed; };
+const closeNet = () => { netClosed = true; netNote(); };
+$('#offline-x').addEventListener('click', e => { const had = document.activeElement === e.currentTarget; closeNet(); if (had) refocus(); });
+// The orange note is what you see. Screen readers hear the full message once, from a line of their own (#net-live), so
+// the list's status line, which is redrawn as the map moves and when the connection comes back, can't replace it.
+const NET_OFF = 'No internet. ' + OFFLINE_OK[0].toUpperCase() + OFFLINE_OK.slice(1) + '. Map pictures, search and live times need internet.';
+const netSay = t => {
+  const l = $('#net-live');
+  if (l.textContent !== t) l.textContent = t;
+  else { l.textContent = ''; setTimeout(() => { l.textContent = t; }, 60); }   // the same message again is read out again
+};
+addEventListener('offline', () => { netClosed = false; netNote(); netSay(NET_OFF); });
+addEventListener('online', () => {
+  netNote(); netSay('Back online.');
+  if (glLayer) { const gl = glLayer.getMaplibreMap(), style = gl.getStyle(); if (style) gl.setStyle(style, { diff: false }); }
+  else if (st.sat) satLayer.eachLayer(l => l.redraw()); else streetLayer.redraw();
+  fetchArea();
+});
+netNote();
+// Opened with no internet: said a moment after the page has loaded (text a live region already has as the page loads
+// is not read out)
+addEventListener('load', () => setTimeout(() => { if (!navigator.onLine && !$('#net-live').textContent) netSay(NET_OFF); }, 1000));
 
 // ---------- Phone tab bar (Explore / Nearby / Contribute / Filters) ----------
 function setTab(t) {
@@ -984,8 +1221,9 @@ function setTab(t) {
 $('#tabs').addEventListener('click', e => {
   const t = e.target.closest('button')?.dataset.tab;
   if (!t) return;
-  if (t === 'explore') { if (!$('#filterbox').hidden) toggleFilters(false); if (selected) closeDetail(); setSheet('closed'); }
-  else if (t === 'nearby') { if (selected) closeDetail(); if (me) setSheet('half'); else locate(); }
+  if (t !== 'filters') closeFb();   // each tab is a page: Filters closes when another one is chosen
+  if (t === 'explore') { if (selected) closeDetail(); setSheet('closed'); }
+  else if (t === 'nearby') { if (selected) closeDetail(); if (me && !gpsOld()) setSheet('half'); else locate(); }
   else if (t === 'add') $('#add').click();
   else if (t === 'filters') $('#filters').click();
 });
@@ -995,11 +1233,13 @@ const Speech = window.SpeechRecognition || window.webkitSpeechRecognition;
 if (Speech) {
   $('#mic').hidden = false;
   $('#mic').addEventListener('click', () => {
-    const r = new Speech();
+    const r = new Speech(), LISTEN = 'Listening… say a UK town, place or postcode.';
+    let over = false;
     r.lang = 'en-GB'; r.interimResults = false;
-    say('Listening… say a UK town, place or postcode.');
-    r.onresult = e => { const q = e.results[0][0].transcript; $('#q').value = q; search(q); };
-    r.onerror = () => say('Voice search did not work. Try typing instead.');
+    tell(LISTEN);
+    r.onresult = e => { over = true; const q = e.results[0][0].transcript; $('#q').value = q; search(q); };
+    r.onerror = () => { over = true; tell('Voice search did not work. Try typing instead.'); };
+    r.onend = () => { if (!over) untell(LISTEN); };   // stopped without hearing anything
     r.start();
   });
 }
