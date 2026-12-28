@@ -1,3 +1,9 @@
 node_modules/
 www/
 __pycache__/
+
+# graphify: keep the report and graph, not the local cache and machine files
+graphify-out/cache/
+graphify-out/manifest.json
+graphify-out/cost.json
+graphify-out/.graphify_*
