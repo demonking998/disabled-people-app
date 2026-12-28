@@ -1,0 +1,391 @@
+/*
+VOICE: calm and practical, a public-service map for disabled people; nothing should be hard to read.
+IDEA: behaves like Google Maps: the map fills the screen, a floating search bar, category chips, place cards.
+PICTURE: the clean light basemap with teardrop pins coloured by category.
+COLOUR and TYPE: white cards with soft shadows, Google blue #1a73e8 for actions, green/amber for access; Atkinson Hyperlegible.
+LAYOUT: desktop has a 408px left panel under the search bar; phones and portrait tablets get a bottom sheet (peek / half / full).
+*/
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#ffffff,#1f2125); --bg2:light-dark(#f1f3f4,#2a2d32);
+  --ink:light-dark(#202124,#e8eaed); --muted:light-dark(#5f6368,#9aa0a6);
+  --line:light-dark(#dadce0,#3c4043); --blue:#1a73e8; --blue-ink:light-dark(#1a73e8,#8ab4f8);
+  --ok:#137333; --part:#b06000; --bad:#c5221f;
+  --shadow:0 1px 2px rgba(60,64,67,.3),0 2px 6px 2px rgba(60,64,67,.15);
+  --focus:#fbbc04; --panel:408px; --sheet:150px;
+  /* the phone's notch, rounded corners and system bars (viewport-fit=cover): nothing to tap goes under them.
+     --pl: where the list ends on tablets and computers (the list itself also starts after the notch) */
+  --sl:env(safe-area-inset-left,0px); --sr:env(safe-area-inset-right,0px); --sb:env(safe-area-inset-bottom,0px);
+  --pl:calc(var(--panel) + var(--sl));
+}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none !important}
+html,body{height:100%;margin:0}
+html.big{font-size:20px}
+/* Stronger colours: black text, darker lines, underlined links, a bold yellow focus ring. */
+html.hc{--ink:#000;--muted:#000;--line:#3c4043}
+html.hc a{text-decoration:underline}
+html.hc :focus-visible{outline:3px solid #ffbf47!important;outline-offset:2px}
+html.hc .poi{box-shadow:0 0 0 2px #fff,0 0 0 4px #000}
+body{background:var(--bg2);color:var(--ink);font:1rem/1.45 "Atkinson Hyperlegible",system-ui,sans-serif;overflow:hidden}
+.ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:24px;line-height:1;display:inline-block;white-space:nowrap;letter-spacing:normal;text-transform:none;word-wrap:normal;direction:ltr;-webkit-font-smoothing:antialiased;font-feature-settings:"liga";overflow:hidden;width:1em;height:1em;flex:none}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:-999px;top:0;background:var(--focus);color:#000;padding:10px 14px;z-index:3000}
+.skip:focus{left:calc(8px + var(--sl))}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+button,input,select,textarea{font:inherit;color:inherit}
+
+#map{position:fixed;inset:0;background:#e8eaed}
+.leaflet-container{font:inherit}
+.leaflet-control-attribution{font-size:11px}
+/* Google Maps logo with Google's photo credits beside it, on a line of their own above the other map credits */
+.gbadge{display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px;margin:10px 10px 6px 10px!important;pointer-events:none;max-width:calc(100vw - 90px)}
+.gbadge[hidden]{display:none}
+.gbadge img{height:18px;width:auto}
+.gbadge span{font-size:11px;color:#fff;text-shadow:0 0 2px #000,0 0 3px #000;line-height:1.2}
+.leaflet-bottom.leaflet-right{margin-bottom:0;right:var(--sr)}
+.leaflet-bottom{bottom:var(--sb)}
+
+/* Search bar and chips */
+.top{position:fixed;z-index:1100;top:12px;left:calc(12px + var(--sl));right:calc(12px + var(--sr));display:flex;gap:10px;align-items:flex-start;pointer-events:none}
+.top>*{pointer-events:auto}
+.searchbox{flex:none;width:calc(var(--panel) - 24px);height:52px;display:flex;align-items:center;background:var(--bg);border-radius:26px;box-shadow:var(--shadow);padding:0 6px 0 14px}
+.searchbox .logo{color:var(--blue);font-size:26px}
+.searchbox input{flex:1;border:0;background:none;height:100%;padding:0 10px;font-size:17px;outline:none}
+.searchbox:focus-within{outline:3px solid var(--focus)}
+.iconbtn{width:44px;height:44px;border-radius:50%;border:0;background:none;display:grid;place-items:center;cursor:pointer;color:var(--muted)}
+.iconbtn:hover{background:var(--bg2)}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:none;flex:1}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px 0 8px;border-radius:20px;border:0;background:var(--bg);box-shadow:var(--shadow);cursor:pointer;font-weight:700;font-size:.95rem;white-space:nowrap}
+.chip .ms{font-size:20px}
+.catchips{display:contents}
+.chip.tool{color:var(--blue-ink)}
+.chip.tool[aria-pressed=true],.chip.tool[aria-expanded=true]{background:var(--blue);color:#fff}
+.chip .n{font-weight:400;color:var(--muted)}
+.chip .n:empty{display:none}
+.chip[aria-pressed=false]{background:var(--bg2);color:var(--muted);font-weight:400;box-shadow:0 1px 2px rgba(60,64,67,.3)}
+.chip[aria-pressed=false] .ms{color:var(--muted) !important}
+
+/* Left panel (desktop) / bottom sheet (phone) */
+.panel{position:fixed;z-index:1000;top:0;left:0;bottom:0;width:var(--pl);padding-left:var(--sl);background:var(--bg);box-shadow:var(--shadow);overflow:auto;padding-top:76px;overscroll-behavior:contain}
+.handle{display:none}
+.rhead{padding:6px 16px 10px;border-bottom:1px solid var(--line);position:sticky;top:-76px;background:var(--bg);z-index:2}
+.status{margin:0 0 8px;color:var(--muted);font-size:.95rem}
+.lq input{width:100%;height:44px;font-size:16px;padding:0 14px;border:1px solid var(--line);border-radius:22px;background:var(--bg2)}
+.list{list-style:none;margin:0;padding:0}
+.list button{width:100%;text-align:left;display:grid;grid-template-columns:minmax(0,1fr) 44px;gap:12px;align-items:center;padding:14px 16px;border:0;border-bottom:1px solid var(--line);background:none;cursor:pointer}
+.list button:hover{background:var(--bg2)}
+.list .nm{font-weight:700;font-size:1.05rem;display:block;overflow-wrap:anywhere}
+.list .sub{color:var(--muted);font-size:.9rem;display:block}
+.list .sub.blc{color:var(--blue-ink);font-weight:700}
+.list .acc{font-size:.9rem;display:flex;align-items:center;gap:4px;font-weight:700}
+.list .acc .ms{font-size:18px}
+.dot{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:#fff}
+.dot .ms{font-size:22px}
+.ok{color:var(--ok)}.part{color:var(--part)}.bad{color:var(--bad)}
+
+/* Place card */
+.detail{padding:4px 0 8px;border-bottom:8px solid var(--bg2)}
+.pc-top{display:flex;gap:6px;align-items:center;padding:0 8px}
+.pc-head{padding:4px 20px 12px}
+.pc-head h2{margin:0 0 4px;font-size:1.6rem;line-height:1.2;text-wrap:balance}
+.pc-cat{margin:0;color:var(--muted)}
+.pc-acc{margin:6px 0 0;display:flex;align-items:center;gap:6px;font-weight:700}
+.pc-acts{display:flex;gap:4px;justify-content:space-around;padding:8px 12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.act{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:70px;background:none;border:0;cursor:pointer;color:var(--blue-ink);font-weight:700;font-size:.85rem;text-decoration:none;padding:2px}
+.act .c{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);display:grid;place-items:center}
+.act.primary .c{background:var(--blue);border-color:var(--blue);color:#fff}
+.pc-feats{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0;padding:14px 20px;border-bottom:1px solid var(--line)}
+.badge{border-radius:8px;padding:5px 10px;font-size:.9rem;font-weight:700;border:1px solid currentColor}
+.pc-info{list-style:none;margin:0;padding:6px 0}
+.pc-info li{display:grid;grid-template-columns:24px minmax(0,1fr);gap:18px;padding:10px 20px;align-items:start}
+.pc-info .ms{color:var(--blue-ink)}
+.pc-info a{color:var(--blue-ink);overflow-wrap:anywhere}
+.pc-src{margin:0;padding:6px 20px 12px;color:var(--muted);font-size:.85rem}
+.confirm{margin:0 20px 12px;background:#fce8e6;padding:10px;border-radius:8px}
+
+/* Floating action buttons */
+.fabs{position:fixed;z-index:1050;right:calc(16px + var(--sr));bottom:calc(110px + var(--sb));display:flex;flex-direction:column;gap:10px}
+.fab{width:52px;height:52px;border-radius:50%;border:0;background:var(--bg);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.fab.blue{color:var(--blue)}
+.fab[aria-pressed=true],.fab[aria-expanded=true]{background:var(--blue);color:#fff}
+
+/* Cards, buttons, banner */
+.card{position:fixed;z-index:1200;left:calc(var(--pl) + 12px);top:72px;width:min(400px,calc(100vw - var(--pl) - 24px - var(--sr)));max-height:70vh;overflow:auto;background:var(--bg);border-radius:16px;box-shadow:var(--shadow);padding:6px 18px 16px}
+.cardhead{display:flex;justify-content:space-between;align-items:center}
+.cardhead h2{margin:0;font-size:1.2rem}
+.filterbox fieldset{border:0;padding:0;margin:6px 0 10px}
+.filterbox legend{font-weight:700;padding:0;margin-bottom:2px}
+.filterbox label{display:flex;gap:10px;align-items:center;min-height:42px}
+.filterbox select{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--blue);flex:none}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row.end{justify-content:flex-end}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.hint{color:var(--muted);font-size:.9rem;margin:8px 0 0}
+ul.hint{padding-left:1.2em}
+ol.hint{padding-left:1.4em}
+ol.hint li{margin:0 0 6px}
+.howto{margin:10px 0 4px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.howto summary{cursor:pointer;font-weight:600;color:var(--blue-ink);padding:6px 0}
+.howto[open] summary{margin-bottom:4px}
+.codes{margin:12px 16px 0;display:grid;grid-template-columns:auto 1fr;gap:10px 14px;align-items:baseline}
+.codes dt{font-weight:600;color:var(--muted);font-size:.85rem}
+.codes dd{margin:0;display:flex;flex-direction:column;gap:2px;min-width:0}
+.codes .code{font-size:1.15rem;font-weight:600;letter-spacing:.02em;user-select:all;overflow-wrap:anywhere}
+.codes a.code{color:var(--blue-ink);text-decoration:underline;text-underline-offset:3px}
+.codes .w3w,a.w3w,.codes a.code.w3w,h2.w3w{color:#e11f26}
+.openin{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 16px 4px}
+.openin > span{font-weight:600;color:var(--muted);margin-right:2px}
+.codes .hint{margin:0}
+#detail > .hint{margin:12px 16px}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 18px;border-radius:22px;border:1px solid var(--line);background:var(--bg);color:var(--blue-ink);cursor:pointer;font-weight:700;text-decoration:none}
+.btn.primary{background:var(--blue);color:#fff;border-color:var(--blue)}
+.btn.small{min-height:44px;padding:4px 14px}
+.btn.file{position:relative}
+.btn.file input{position:absolute;opacity:0;width:1px;height:1px}
+.btn.file:focus-within{outline:3px solid var(--focus)}
+/* "Tap the map where the place is": first of the notes under the search bar, so it never covers the map credits */
+.banner{background:#202124;color:#fff;padding:10px 12px 10px 18px;border-radius:24px;font-weight:700;box-shadow:var(--shadow);display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.adding #map{cursor:crosshair}
+
+/* Pins */
+.pin{position:relative;width:30px;height:40px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));transition:transform .15s}
+.pin svg{position:absolute;inset:0}
+.pin .ms{position:absolute;left:6px;top:5px;font-size:18px;color:#fff}
+.pin.sel{transform:scale(1.35);transform-origin:50% 100%;z-index:1000}
+.pin.mine svg path{stroke:#fbbc04;stroke-width:3}
+.me{width:20px;height:20px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px rgba(26,115,232,.35),0 1px 4px rgba(0,0,0,.4)}
+.marker-cluster{background:rgba(26,115,232,.25);background-clip:padding-box;border-radius:50%}
+.marker-cluster div{width:34px;height:34px;margin:3px 0 0 3px;border-radius:50%;background:#1a73e8;color:#fff;font-weight:700;font-size:14px;text-align:center;border:2px solid #fff}
+.marker-cluster span{line-height:30px}
+
+dialog{left:var(--sl);right:var(--sr);border:0;border-radius:16px;padding:0;width:min(560px,calc(96vw - var(--sl) - var(--sr)));max-height:92vh;background:var(--bg);color:var(--ink);box-shadow:var(--shadow)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+dialog form{padding:20px;display:grid;gap:12px;overflow:auto;max-height:92vh}
+dialog h2{margin:0}
+dialog label{display:grid;gap:4px;font-weight:700}
+dialog input:not([type=checkbox]),dialog select,dialog textarea{font-size:16px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);min-height:44px}
+.feats{border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.feats legend{font-weight:700}
+#pf-feats{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:2px 12px}
+.feats label{display:flex;align-items:center;gap:8px;font-weight:400;min-height:40px}
+
+/* Phones: floating search on top, bottom sheet for the list */
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  .top{flex-direction:column;align-items:stretch;gap:6px;top:calc(8px + env(safe-area-inset-top));left:calc(8px + var(--sl));right:calc(8px + var(--sr))}
+  .searchbox{width:auto}
+  .chips{padding:2px 2px 8px}
+  body[data-sheet=peek]{--sheet:200px}
+  body[data-sheet=peek] .lq{display:none} body[data-sheet=half]{--sheet:52vh}
+  .panel{top:auto;width:auto;right:0;height:var(--sheet);border-radius:18px 18px 0 0;padding-top:0;transition:height .25s ease;box-shadow:0 -2px 10px rgba(60,64,67,.25)}
+  .handle{display:block;position:sticky;top:0;z-index:3;width:100%;height:28px;border:0;background:var(--bg);cursor:pointer}
+  .handle span{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+  .rhead{top:28px}
+  .fabs{bottom:calc(var(--sheet) + 12px);right:10px;transition:bottom .25s ease}
+  .fab{width:48px;height:48px}
+  .card{right:calc(8px + var(--sr));left:calc(8px + var(--sl));width:auto;top:124px;bottom:auto;max-height:calc(100vh - var(--sheet) - 140px)}
+  .leaflet-control-zoom{display:none}
+  .leaflet-bottom{bottom:var(--sheet)}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+
+/* ===== Blue & white theme ===== */
+:root{
+  color-scheme:light;
+  --bg:#ffffff; --bg2:#f2f6ff; --ink:#0f1f3d; --muted:#4a5878; --line:#d6e2fb;
+  --blue:#1546b8; --blue2:#2f6fed; --blue-ink:#1546b8; --tint:#eaf1ff;
+  --grad:linear-gradient(135deg,#0f3a9e 0%,#1f5fe0 60%,#3d7cff 100%);
+  --shadow:0 2px 6px rgba(21,70,184,.14),0 6px 18px rgba(21,70,184,.12);
+}
+
+.searchbox{border:2px solid #fff;box-shadow:0 4px 16px rgba(10,40,120,.35)}
+.searchbox .logo{width:36px;height:36px;font-size:24px;display:grid;place-items:center;border-radius:50%;background:var(--grad);color:#fff;margin-left:-6px}
+.searchbox .iconbtn{color:var(--blue)}
+.chip{background:#fff;color:var(--blue-ink);border:1.5px solid #fff;box-shadow:0 2px 8px rgba(10,40,120,.25)}
+.chip.tool[aria-pressed=true],.chip.tool[aria-expanded=true]{background:var(--grad);color:#fff;border-color:#fff}
+.chip[aria-pressed=false]{background:rgba(255,255,255,.82);color:var(--muted);border-color:rgba(255,255,255,.9)}
+.chip .n{color:var(--blue2)}
+.panel{background:#fff}
+@media (min-width:761px) and (orientation:landscape),(min-width:1101px){
+  .panel{background:linear-gradient(#fff,#fff) 0 76px/100% 100% no-repeat,var(--grad);padding-bottom:var(--sb)}
+  /* scale bar and Google's logo and credits: right of the list and the Map/Satellite button, above the other map credits, left of the zoom buttons */
+  .leaflet-bottom.leaflet-left{left:calc(var(--pl) + 100px);bottom:calc(var(--attr,18px) + var(--sb))}
+  .gbadge{max-width:calc(100vw - var(--pl) - 186px - var(--sr))}   /* ends 8px left of the round buttons */
+  /* the map credits wrap inside the map, right of the list (sideways phones 761-931px wide: they went under the list) */
+  .leaflet-bottom.leaflet-right .leaflet-control-attribution{max-width:calc(100vw - var(--pl) - 8px - var(--sr))}
+  /* Filters takes the list's place on the left, so it never covers the map, its credits or Google's logo */
+  .card.filterbox{left:0;top:76px;bottom:0;width:var(--pl);max-height:none;border-radius:0;box-shadow:none;padding-left:calc(18px + var(--sl));padding-bottom:calc(16px + var(--sb))}
+}
+.rhead{background:var(--tint);border-bottom:1px solid var(--line)}
+.status{color:var(--blue-ink);font-weight:700}
+.lq input{background:#fff;border:1.5px solid var(--line)}
+.lq input:focus{border-color:var(--blue2);outline:none}
+.list button:hover{background:var(--tint)}
+.list .nm{color:var(--ink)}
+.dot{box-shadow:0 0 0 3px #fff,0 0 0 4px var(--line)}
+.fab{background:var(--grad);color:#fff;border:2px solid #fff;box-shadow:0 4px 14px rgba(10,40,120,.35)}
+.fab.blue{color:#fff}
+.fab[aria-pressed=true],.fab[aria-expanded=true]{background:#fff;color:var(--blue)}
+.act .c{border-color:var(--line);background:var(--tint)}
+.act.primary .c{background:var(--grad)}
+.btn{border-color:var(--line)}
+.btn.primary{background:var(--grad);border-color:transparent}
+.card{border-top:5px solid var(--blue2)}
+.banner{background:var(--grad)}
+.detail{border-bottom-color:var(--tint)}
+.marker-cluster{background:rgba(47,111,237,.25)}
+.marker-cluster div{background:var(--grad)}
+.me{background:#1f5fe0}
+.me.old{background:#80868b;box-shadow:0 0 0 2px rgba(95,99,104,.35),0 1px 4px rgba(0,0,0,.4)}   /* the position is over a minute old */
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  .panel{border-top:4px solid var(--blue2)}
+  .handle{background:#fff}
+  .handle span{background:var(--blue2);opacity:.6}
+}
+
+/* Map / Satellite switch, like Google Maps' layer thumbnail */
+.layers{position:fixed;z-index:1050;left:calc(var(--pl) + 16px);bottom:calc(max(28px,var(--attr,18px) + 8px) + var(--sb));width:76px;height:76px;padding:0;border:3px solid #fff;border-radius:14px;overflow:hidden;cursor:pointer;box-shadow:0 4px 14px rgba(10,40,120,.35);background:#1546b8}
+.layers .thumb{position:absolute;inset:0;background:url(https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/12/1354/2027) center/cover}
+.layers.to-map .thumb{background-image:url(https://tile.openstreetmap.org/12/2027/1354.png)}
+.layers .lbl{position:absolute;left:0;right:0;bottom:0;padding:3px 0 4px;background:linear-gradient(transparent,rgba(10,30,90,.85));color:#fff;font-weight:700;font-size:.8rem;text-align:center}
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  .layers{left:10px;bottom:calc(var(--sheet) + 12px);width:62px;height:62px;transition:bottom .25s ease}
+}
+
+/* Google-Maps-like markers */
+.poi{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .12s}
+.poi .ms{font-size:16px;color:#fff}
+.poi:hover{transform:scale(1.15)}
+.poi.mine{border-color:#fbbc04}
+.pin.sel{width:36px;height:50px;transform:none;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.pin.sel .ms{left:8px;top:7px;font-size:20px;color:#fff}
+
+/* Satellite labels / scale bar */
+.leaflet-control-scale-line{background:rgba(255,255,255,.75);border-color:#3c4043;color:#202124;font-weight:700}
+.layers2,.tabs{display:none}
+
+/* Notes under the search bar: "Tap the map where the place is", on phones with the list closed the latest message
+   ("No UK place found"), and "No internet".
+   Under the list and cards (z-index below .panel), so they never cover the handle, the back arrow or a place, and
+   at the top, so they never cover the map credits, Google's logo or the map buttons. They stay until closed.
+   On tablets and computers they end left of the round buttons and above the Map/Satellite button, the scale bar
+   and Google's logo, and scroll if they don't fit (phones held sideways in a holder). */
+.notes{position:fixed;z-index:990;left:calc(var(--pl) + 12px);top:72px;width:min(420px,calc(100vw - var(--pl) - 92px - var(--sr)));display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none;
+  overflow-y:auto;max-height:calc(100vh - 72px - var(--sb) - max(112px,var(--attr,18px) + 92px,var(--attr,18px) + var(--bl,0px) + 8px))}
+.notes>*{pointer-events:auto}
+.offline,.note{display:flex;align-items:center;gap:4px;padding:2px 2px 2px 12px;border-radius:12px;font-weight:700;box-shadow:var(--shadow)}
+.offline p,.note p{margin:0;flex:1;padding:6px 0}
+.offline{border:2px solid #b06000;background:#fff4e5;color:#5c3200;font-size:.9rem}
+.offline .iconbtn{flex:none;color:#5c3200}
+.note{border:2px solid #fff;background:#0f1f3d;color:#fff}
+.note .iconbtn{flex:none;color:#fff}
+.note .iconbtn:hover{background:rgba(255,255,255,.15)}
+/* A message about the open card ("Location copied"), just under its buttons; stays until the card changes */
+.cardmsg{margin:0;padding:10px 20px;border-bottom:1px solid var(--line);background:var(--tint);color:var(--ink);font-weight:700}
+.cardmsg:empty{padding:0;border:0}
+/* ... and in Filters, under Download / Import ("Imported 3 places"), as Filters covers the list on phones */
+.filterbox .cardmsg{margin:8px 0 0;padding:8px 12px;border:0;border-radius:8px}
+.filterbox .cardmsg:empty{margin:0;padding:0}
+#copy-t{width:100%;box-sizing:border-box;resize:vertical}
+
+/* ===== Phones: full-screen map with a bottom tab bar, like the Google Maps app ===== */
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  /* the tab bar's height includes the phone's home-indicator / gesture area, so nothing hides behind it */
+  /* --hdr: where the search bar and chips end */
+  :root{--nav:calc(68px + env(safe-area-inset-bottom));--hdr:120px;--full:calc(100vh - var(--nav) - var(--hdr) - env(safe-area-inset-top))}
+  @supports (height:100dvh){:root{--full:calc(100dvh - var(--nav) - var(--hdr) - env(safe-area-inset-top))}}
+  body[data-sheet=full]{--sheet:var(--full)}
+  body[data-sheet=half]{--sheet:min(52vh,var(--full))}   /* "Show more" never makes the list smaller */
+  body[data-sheet=closed]{--sheet:0px}
+  body[data-sheet=closed] .panel{box-shadow:none;border-top:0;overflow:hidden}
+  .panel{bottom:var(--nav)}
+  .tabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;z-index:1150;left:0;right:0;bottom:0;height:var(--nav);padding:0 var(--sr) env(safe-area-inset-bottom) var(--sl);background:#fff;box-shadow:0 -1px 4px rgba(10,40,120,.15)}
+  .tabs button{border:0;background:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-weight:700;font-size:.8rem;color:var(--muted);cursor:pointer}
+  .tabs .pill{width:60px;height:30px;border-radius:15px;display:grid;place-items:center}
+  .tabs button[aria-current] {color:var(--ink)}
+  .tabs button[aria-current] .pill{background:#d3e3fd;color:var(--blue)}
+  .layers{display:none}
+  .layers2{display:grid;place-items:center;position:fixed;z-index:1050;right:calc(12px + var(--sr));top:calc(var(--hdr) + 12px + env(safe-area-inset-top));width:48px;height:48px;border-radius:50%;border:0;background:#d3e3fd;color:#0b3d91;box-shadow:0 2px 6px rgba(0,0,0,.3);cursor:pointer}
+  .layers2[aria-pressed=true]{background:#fff;color:var(--blue)}
+  .fabs{bottom:calc(var(--sheet) + var(--nav) + var(--attr,18px) + 10px);right:calc(12px + var(--sr))}
+  /* list part-open: the layer button and the two round buttons sit in one row above the list, so on short phones
+     they don't pile up under the chips or on top of each other */
+  body[data-sheet=half] .fabs,body[data-sheet=peek] .fabs{flex-direction:row;align-items:flex-end}
+  body[data-sheet=half] .layers2,body[data-sheet=peek] .layers2{top:auto;right:calc(136px + var(--sr));bottom:calc(var(--sheet) + var(--nav) + var(--attr,18px) + 10px)}
+  body[data-sheet=half] .gbadge,body[data-sheet=peek] .gbadge{max-width:calc(100vw - 210px)}
+  /* on short phones that row reaches the "No internet" note: the note steps aside until the list is closed again */
+  @media (max-height:800px){body[data-sheet=half] .offline{display:none}}
+  @media (max-height:640px){body[data-sheet=peek] .offline{display:none}}
+  #add{display:none}
+  #locate{width:56px;height:56px;border-radius:16px;background:#fff;color:var(--blue);border:0;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+  .leaflet-bottom{bottom:calc(var(--sheet) + var(--nav))}
+  .leaflet-bottom.leaflet-left{bottom:calc(var(--sheet) + var(--nav) + var(--attr,18px))}
+  .card{top:calc(var(--hdr) + 4px + env(safe-area-inset-top));bottom:calc(var(--nav) + 8px);max-height:none}
+  /* never taller than the map between the chips and the scale bar, Google's logo or the list */
+  .notes{left:calc(8px + var(--sl));right:calc(68px + var(--sr));top:calc(var(--hdr) + 4px + env(safe-area-inset-top));width:auto;align-items:stretch;overflow-y:auto;
+    max-height:calc(100vh - var(--hdr) - var(--sheet) - var(--nav) - var(--attr,18px) - var(--bl,0px) - 20px - env(safe-area-inset-top))}
+  .chip{box-shadow:0 1px 4px rgba(0,0,0,.3)}
+}
+/* Upright phones and tablets, list at full height: a solid bar behind the search bar and chips, so the list and the bar
+   cover the whole map. Only then are the map buttons, the map credits and Google's logo hidden (no map is on screen).
+   The bar takes taps, so they don't reach the hidden map. */
+@media (orientation:portrait) and (max-width:1100px){
+  body[data-sheet=full] .top::before{content:"";position:fixed;z-index:-1;top:0;left:0;right:0;height:calc(var(--hdr) + env(safe-area-inset-top));
+    background:var(--tint);box-shadow:0 1px 4px rgba(10,40,120,.2);pointer-events:auto}
+  body[data-sheet=full] .panel{border-radius:0}   /* square corners: no map peeps out beside the list's top */
+  body[data-sheet=full] .fabs,body[data-sheet=full] .layers2,body[data-sheet=full] .leaflet-bottom{display:none}
+}
+/* Small phones held sideways (bigger phones get the tablet layout): the search bar and chips share one row, the list
+   is a sheet on the left, and the map buttons sit in one row at the bottom right, above the map credits and Google's
+   logo, so none of them is pushed under the search bar or covered by the list */
+@media (max-width:760px) and (orientation:landscape){
+  :root{--hdr:64px;--pw:min(380px,56vw);--side:calc(var(--pw) + var(--sl))}
+  body[data-sheet=closed]{--side:var(--sl)}
+  .top{flex-direction:row;align-items:flex-start}
+  .searchbox{width:calc(var(--pw) - 16px)}
+  .chips{min-width:0;padding:4px 2px 8px}
+  .panel{right:auto;width:calc(var(--pw) + var(--sl))}
+  body[data-sheet] .fabs{display:flex;flex-direction:row;align-items:flex-end;bottom:calc(var(--nav) + var(--attr,18px) + var(--bl,0px) + 10px)}
+  body[data-sheet] .layers2{display:grid;top:auto;right:calc(136px + var(--sr));bottom:calc(var(--nav) + var(--attr,18px) + var(--bl,0px) + 10px)}
+  body[data-sheet] .leaflet-bottom{display:block;bottom:var(--nav)}
+  body[data-sheet] .leaflet-bottom.leaflet-right{left:var(--side)}
+  body[data-sheet] .leaflet-bottom.leaflet-left{left:var(--side);bottom:calc(var(--nav) + var(--attr,18px))}
+  .leaflet-control-scale{display:none}   /* too little height for it */
+  body[data-sheet] .gbadge{max-width:calc(100vw - var(--side) - 24px - var(--sr))}
+  body[data-sheet] .notes{right:calc(196px + var(--sr))}   /* clear of the map buttons (the note only shows while the list is closed) */
+  body:not([data-sheet=closed]) .offline{display:none}   /* no room beside the list: it comes back when the list closes */
+}
+/* Phones and upright tablets: Filters is a page of its own, edge to edge from the search bar to the tab bar, with a bar
+   behind the search bar and chips, so no map shows. Only then are the map buttons, the map credits and Google's logo
+   hidden. The page's text keeps to a 640px column on tablets. */
+@media (max-width:760px),(orientation:portrait) and (max-width:1100px){
+  body.fbpage .card.filterbox{left:0;right:0;top:calc(var(--hdr) + env(safe-area-inset-top));bottom:var(--nav);border-radius:0;box-shadow:none;
+    padding-left:max(calc(18px + var(--sl)),calc(50vw - 320px));padding-right:max(calc(18px + var(--sr)),calc(50vw - 320px))}
+  body.fbpage .top::before{content:"";position:fixed;z-index:-1;top:0;left:0;right:0;height:calc(var(--hdr) + env(safe-area-inset-top));
+    background:var(--tint);box-shadow:0 1px 4px rgba(10,40,120,.2);pointer-events:auto}
+  body.fbpage[data-sheet] .fabs,body.fbpage[data-sheet] .layers2,body.fbpage[data-sheet] .leaflet-bottom,body.fbpage .notes{display:none}
+}
+
+/* Public transport times on the place card */
+.pc-tt{padding:12px 20px 14px;border-bottom:1px solid var(--line)}
+.pc-tt h3{margin:0 0 8px;font-size:1.05rem}
+.pc-tt .routes{margin:0 0 10px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pc-tt .routes>span:first-child{font-weight:700;margin-right:2px}
+.rt{display:inline-block;min-width:30px;text-align:center;padding:2px 8px;border-radius:6px;background:var(--blue);color:#fff;font-weight:700;font-size:.9rem}
+.pc-tt table{width:100%;border-collapse:collapse;font-size:1rem}
+.pc-tt th,.pc-tt td{text-align:left;padding:7px 6px;border-bottom:1px solid var(--line)}
+.pc-tt thead th{color:var(--muted);font-size:.85rem;font-weight:700}
+.pc-tt tbody th{font-weight:400}
+.pc-tt tr.today{background:var(--tint)}
+.pc-ta ul{margin:0;padding-left:20px;line-height:1.5}
+.pc-ta li{margin:2px 0}
+.pc-ta td.yes{color:#137333;font-weight:700}
+.pc-ta td.no{color:#a50e0e;font-weight:700}
+.gcredit{font-family:Roboto,Arial,sans-serif;font-size:.8rem;color:#5f6368;margin:6px 0 0}
+.filterbox input[type=password]{min-height:44px;font-size:16px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;flex:1}
+.warn{color:#a50e0e;background:#fce8e6;border-radius:8px;padding:8px 10px;font-weight:700;margin:8px 0 0}
+.pc-tt tr.today th,.pc-tt tr.today td{font-weight:700;color:var(--blue-ink)}
+.list .sub.tt{color:var(--ink)}

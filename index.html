@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Access Map UK</title>
+<meta name="description" content="Find wheelchair accessible places, accessible toilets, Changing Places, Blue Badge and free parking, and events across the UK.">
+<meta name="theme-color" content="#1546b8">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="vendor/fonts.css">
+<link rel="stylesheet" href="vendor/leaflet.css">
+<link rel="stylesheet" href="vendor/maplibre-gl.css">
+<link rel="stylesheet" href="vendor/MarkerCluster.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-sheet="closed">
+<a class="skip" href="#panel">Skip to list of places</a>
+<h1 class="sr">Access Map UK: accessible places for disabled people</h1>
+
+<header class="top">
+  <form id="search" class="searchbox" role="search">
+    <span class="logo ms" aria-hidden="true">accessible</span>
+    <label for="q" class="sr">Search a UK town, place or postcode</label>
+    <input id="q" type="search" placeholder="Search here" autocomplete="off" enterkeyhint="search">
+    <button type="button" id="mic" class="iconbtn" aria-label="Search by voice" hidden><span class="ms" aria-hidden="true">mic</span></button>
+    <button type="submit" class="iconbtn" aria-label="Search"><span class="ms" aria-hidden="true">search</span></button>
+  </form>
+  <nav class="chips" id="chips" aria-label="Filters and place categories">
+    <button id="filters" class="chip tool" type="button" aria-expanded="false" aria-controls="filterbox"><span class="ms" aria-hidden="true">tune</span>Filters</button>
+    <button id="wcchip" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">wc</span>Has accessible toilet</button>
+    <button id="blcchip" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">payments</span>Blue Light Card</button>
+    <button id="textsize" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">text_increase</span>Larger text</button>
+    <button id="contrast" class="chip tool" type="button" aria-pressed="false"><span class="ms" aria-hidden="true">contrast</span>Stronger colours</button>
+    <span id="catchips" class="catchips"></span>
+  </nav>
+</header>
+
+<!-- Page order = keyboard and screen-reader order: search and chips, Filters (opened by its chip), the notes,
+     the map buttons, the tab bar, the list, and the map with its hundreds of markers last. -->
+<section id="filterbox" class="card filterbox" hidden aria-labelledby="fb-title">
+  <div class="cardhead"><h2 id="fb-title">Filters</h2><button class="iconbtn" type="button" id="fb-close" aria-label="Close filters"><span class="ms" aria-hidden="true">close</span></button></div>
+  <fieldset>
+    <legend>Show only places that</legend>
+    <label><input type="checkbox" id="f-ver" checked> are verified (access for disabled people is recorded; stations, stops and petrol stations always show)</label>
+    <label><input type="checkbox" id="f-wc"> have an accessible (disabled) toilet</label>
+    <label><input type="checkbox" id="f-full"> are fully wheelchair accessible</label>
+    <label><input type="checkbox" id="f-free"> are free (no charge, e.g. free parking or toilets)</label>
+    <label class="sel">and have <select id="f-feat"></select></label>
+  </fieldset>
+  <fieldset>
+    <legend>Show places from</legend>
+    <label><input type="checkbox" id="s-osm" checked> OpenStreetMap (whole UK)</label>
+    <label><input type="checkbox" id="s-mine" checked> Places and events added in this app</label>
+  </fieldset>
+  <fieldset>
+    <legend>Google key (optional)</legend>
+    <p class="hint">With your own Google Maps Platform key:</p>
+    <ul class="hint">
+      <li>place cards show Google's accessibility details: wheelchair entrance, accessible toilet, parking and seating (switch on "Places API (New)" for the key);</li>
+      <li>satellite view uses Google's sharper photos (switch on "Map Tiles API" for the key).</li>
+    </ul>
+    <p class="hint">Google charges after a free monthly allowance.</p>
+    <details class="howto">
+      <summary>How to get a Google key (about 10 minutes)</summary>
+      <ol class="hint">
+        <li><a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Create a project</a> in Google Cloud. Sign in with your Google account and call it "Access Map".</li>
+        <li><a href="https://console.cloud.google.com/billing" target="_blank" rel="noopener">Add billing</a> (a payment card). Google charges only after the free monthly allowance.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/tile.googleapis.com" target="_blank" rel="noopener">Map Tiles API</a> and press <b>Enable</b>. This gives the sharper satellite photos.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/library/places.googleapis.com" target="_blank" rel="noopener">Places API (New)</a> and press <b>Enable</b>. This gives the accessibility details.</li>
+        <li>Open <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">Credentials</a>, press <b>Create credentials</b>, then <b>API key</b>, and copy the key.</li>
+        <li>For safety, press <b>Edit</b> on the key. Under <b>API restrictions</b> choose <b>Restrict key</b>, tick only the two APIs above, and save.</li>
+        <li>Paste the key in the box below. The line under the box says if Google's photos are on.</li>
+      </ol>
+      <p class="hint">Don't share your key with anyone. It is only saved on this device.</p>
+    </details>
+    <label class="sel">Key <input id="gkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your Google key"></label>
+    <p class="hint" id="gsat-status" role="status"></p>
+  </fieldset>
+  <fieldset>
+    <legend>Text my location to</legend>
+    <p class="hint">A carer's or family member's mobile number. The <b>Text carer</b> button on your location card then opens a text to them with your exact location, ready to send. The number is only saved on this device.</p>
+    <label class="sel">Mobile <input id="carer" type="tel" autocomplete="tel" placeholder="07…"></label>
+  </fieldset>
+  <fieldset>
+    <legend>what3words key (optional)</legend>
+    <p class="hint">Every location card already shows a free Plus Code that marks a 3 m square. With a what3words key it also shows the 3-word address (like ///filled.count.soap). what3words only gives these on a paid plan (Basic, about £8 a month); emergency services and many registered charities can ask for free access.
+      <a href="https://accounts.what3words.com/select-plan" target="_blank" rel="noopener">Get a what3words key</a></p>
+    <label class="sel">Key <input id="w3wkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your what3words key"></label>
+  </fieldset>
+  <div class="row">
+    <button class="btn" type="button" id="export">Download my places</button>
+    <label class="btn file">Import places.json<input type="file" id="import" accept=".json,application/json"></label>
+  </div>
+  <p id="fb-msg" class="cardmsg" role="status"></p>
+  <p class="hint">Places you add are saved on this device. Save <code>places.json</code> with the button above to keep a copy, and put it in the app's <code>data</code> folder so everyone sees them.</p>
+</section>
+
+<div class="notes">
+  <div id="addbanner" class="banner" hidden role="status">Tap the map where the place is
+    <button type="button" class="btn small" id="addhere">Use my location</button>
+    <button type="button" class="btn small" id="addcancel">Cancel</button></div>
+  <div id="note" class="note" hidden><p id="note-t"></p><button type="button" id="note-x" class="iconbtn" aria-label="Hide this message"><span class="ms" aria-hidden="true">close</span></button></div>
+  <div id="offline" class="offline" hidden><p id="offline-t">No internet.</p><button type="button" id="offline-x" class="iconbtn" aria-label="Hide the no-internet note"><span class="ms" aria-hidden="true">close</span></button></div>
+</div>
+
+<button id="layers" class="layers" type="button" aria-pressed="false"><span class="thumb" aria-hidden="true"></span><span class="lbl">Satellite</span></button>
+<button id="layers2" class="layers2" type="button" aria-pressed="false" aria-label="Show satellite photos"><span class="ms" aria-hidden="true">layers</span></button>
+<div class="fabs">
+  <button id="add" class="fab" type="button" aria-pressed="false" aria-label="Add a place or event"><span class="ms" aria-hidden="true">add_location_alt</span></button>
+  <button id="spot" class="fab" type="button" aria-label="My exact location: Plus Code and what3words to share"><span class="ms" aria-hidden="true">pin_drop</span></button>
+  <button id="locate" class="fab blue" type="button" aria-label="Show places near me"><span class="ms" aria-hidden="true">my_location</span></button>
+</div>
+
+<nav id="tabs" class="tabs" aria-label="Main">
+  <button type="button" data-tab="explore" aria-current="page"><span class="pill"><span class="ms" aria-hidden="true">explore</span></span>Explore</button>
+  <button type="button" data-tab="nearby"><span class="pill"><span class="ms" aria-hidden="true">near_me</span></span>Nearby</button>
+  <button type="button" data-tab="add"><span class="pill"><span class="ms" aria-hidden="true">add_circle</span></span>Contribute</button>
+  <button type="button" data-tab="filters"><span class="pill"><span class="ms" aria-hidden="true">tune</span></span>Filters</button>
+</nav>
+
+<aside id="panel" class="panel" tabindex="-1" aria-label="Places">
+  <button id="handle" class="handle" type="button" aria-label="Show more of the list"><span></span></button>
+  <div id="detail" class="detail" hidden></div>
+  <div id="results">
+    <div class="rhead">
+      <p id="status" class="status" role="status" aria-live="polite">Loading map…</p>
+      <label class="lq"><span class="sr">Filter the list by name</span><input id="lq" type="search" placeholder="Filter this list by name" autocomplete="off"></label>
+    </div>
+    <ol id="list" class="list"></ol>
+  </div>
+</aside>
+
+<div id="map" role="application" aria-label="Map of accessible places"></div>
+
+<dialog id="copydlg" aria-labelledby="copy-h">
+  <form method="dialog">
+    <h2 id="copy-h">Copy this by hand</h2>
+    <p class="hint" id="copy-d">This phone did not let the app copy it. The text is selected: use your phone's Copy, or press and hold the text. It stays here until you close this box.</p>
+    <textarea id="copy-t" readonly rows="6" aria-labelledby="copy-h" aria-describedby="copy-d"></textarea>
+    <div class="row end"><button class="btn primary" type="submit">Close</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <form id="placeform" method="dialog">
+    <h2 id="dlg-title">Add an accessible place</h2>
+    <label>Name <input name="name" required maxlength="120"></label>
+    <label>Category <select name="cat" id="pf-cat"></select></label>
+    <div id="pf-when" class="row2" hidden>
+      <label>Starts <input name="start" type="datetime-local"></label>
+      <label>Ends <input name="end" type="datetime-local"></label>
+    </div>
+    <fieldset class="feats"><legend>Access features and cards accepted</legend><div id="pf-feats"></div></fieldset>
+    <label>Address or postcode <input name="address" maxlength="200"></label>
+    <label>Phone <input name="phone" type="tel" maxlength="40"></label>
+    <label>Website <input name="website" type="text" inputmode="url" autocomplete="url" maxlength="300" placeholder="www.example.org"></label>
+    <label>Notes (entrance, toilet key, opening times, discounts…) <textarea name="notes" rows="3" maxlength="1000"></textarea></label>
+    <p class="hint" id="pf-pos"></p>
+    <div class="row end">
+      <button type="button" class="btn" id="pf-cancel">Cancel</button>
+      <button type="submit" class="btn primary" value="save">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<p id="net-live" class="sr" role="status"></p>
+
+<script src="vendor/leaflet.js"></script>
+<script src="vendor/leaflet.markercluster.js"></script>
+<script src="vendor/maplibre-gl.js"></script>
+<script src="vendor/leaflet-maplibre-gl.js"></script>
+<script src="config.js"></script>
+<script src="classify.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

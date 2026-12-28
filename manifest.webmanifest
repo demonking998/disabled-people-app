@@ -1,0 +1,10 @@
+{
+  "name": "Access Map UK",
+  "short_name": "Access Map",
+  "description": "Accessible toilets, Changing Places, Blue Badge parking and wheelchair accessible places across the UK.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#1546b8",
+  "icons": [{ "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }, { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
