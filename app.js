@@ -726,6 +726,8 @@ async function findWords(words) {
 }
 
 // ---------- Loading OpenStreetMap data ----------
+// Live backup search, used only when the built-in tiles cannot load. Same rules as wanted() in scripts/build_data.py,
+// except stations and stops, which come from the built-in data only.
 function query(s, w, n, e) {
   const bb = `(${s},${w},${n},${e})`;
   const skip = '[!"highway"][!"barrier"][!"entrance"][!"kerb"][!"door"][!"building:part"]';
@@ -735,7 +737,11 @@ nwr["toilets:wheelchair"~"^(yes|designated)$"]${bb};
 nwr["amenity"="parking_space"]["parking_space"="disabled"]${bb};
 nwr["amenity"="parking"]["capacity:disabled"]${bb};
 nwr[~"changing_place"~"^(yes|designated)$"]${bb};
-nwr["centralkey"="radar"]${bb};
+nwr["changing_table:adult"~"^(yes|designated)$"]${bb};
+nwr["centralkey"~"^(nks|radar)$",i]${bb};
+nwr["radar_key_needed"="yes"]${bb};
+nwr["amenity"="fuel"]["access"!~"^(private|no|customers|military)$"]${bb};
+nwr["name"~"shopmobility",i]${bb};
 nwr["amenity"="toilets"]["access"!~"^(private|no|customers)$"]${bb};
 nwr["amenity"="parking"]["access"!~"^(private|no)$"]${bb};
 );out center tags 4000;`;
