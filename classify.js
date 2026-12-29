@@ -67,6 +67,8 @@ const LEIS = {
 
 // UK RADAR / National Key Scheme toilets: centralkey=nks (or radar), or radar_key_needed=yes.
 const isRadar = t => /^(nks|radar)$/i.test(t.centralkey || '') || t.radar_key_needed === 'yes';
+// Shopmobility centres hire mobility scooters and wheelchairs, so they always count, whatever their tags say.
+const isShopmobility = name => /shopmobility/i.test(name || '');
 
 // Public transport: which kind of station or stop this is.
 const KIND = {
@@ -91,7 +93,7 @@ function classify(t) {
   const toilet = (a === 'toilets' && (wc || yes(t.disabled) || radar)) || yes(t['toilets:wheelchair']) || changing;
   const cap = t['capacity:disabled'];
   const parking = (a === 'parking_space' && t.parking_space === 'disabled') || (a === 'parking' && cap && !/^(no|0)$/.test(cap));
-  if (/shopmobility/i.test(t.name || '')) v.add('services');
+  if (isShopmobility(t.name)) v.add('services');
   const carpark = a === 'parking' && !parking && !/^(private|no)$/.test(t.access || '') && !(['street_side', 'lane', 'on_kerb', 'half_on_kerb'].includes(t.parking) && !t.name);
   const publicToilet = a === 'toilets' && !toilet && !/^(private|no|customers)$/.test(t.access || '');
   if (transportKind(t)) v.add('transport');
@@ -166,8 +168,8 @@ function fromOsm(e) {
 
 // A place counts as verified when its access for disabled people is actually recorded.
 const VERIFIED = ['wheelchair', 'partial', 'toilet', 'changing', 'radar', 'parking'];
-// Stations and stops are always shown, with their access recorded or "not recorded".
-const isVerified = p => p.src !== 'osm' || !!p.kind || p.cats.includes('fuel') || p.feats.some(f => VERIFIED.includes(f));
+// Stations, stops, petrol stations and Shopmobility centres are always shown, with their access recorded or "not recorded".
+const isVerified = p => p.src !== 'osm' || !!p.kind || p.cats.includes('fuel') || isShopmobility(p.name) || p.feats.some(f => VERIFIED.includes(f));
 
 return { KIND, transportKind, VERIFIED, isVerified, CATS, CAT, FEATS, NOTES, FEAT, yes, okv, classify, osmFeatures, fromOsm };
 })();
