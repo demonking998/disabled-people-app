@@ -7,9 +7,11 @@ and can be installed to a phone's home screen.
 
 ## Where the places come from
 1. **OpenStreetMap, built in** (`data/osm/`): about 324,000 UK places — accessible
-   venues, all public toilets, Changing Places, RADAR toilets, Blue Badge parking and
-   all public car parks (free/paid). Uses tags such as `wheelchair`, `toilets:wheelchair`,
-   `changing_places`, `centralkey=radar`, `capacity:disabled`, `fee`, `hearing_loop`.
+   venues, all public toilets, Changing Places, RADAR toilets, Blue Badge parking,
+   Shopmobility centres and all public car parks (free/paid). Uses tags such as
+   `wheelchair`, `toilets:wheelchair`, `changing_places` or `changing_table:adult=yes`
+   (Changing Places), `centralkey=nks` or `radar_key_needed=yes` (RADAR toilets; also
+   `centralkey=radar`), `capacity:disabled`, `fee`, `hearing_loop`.
    Refresh it monthly:
    ```
    pip install osmium

@@ -57,6 +57,8 @@ def wanted(t):
         return True
     if t.get('changing_table:adult') in OK:
         return True
+    if 'shopmobility' in t.get('name', '').lower():   # same rule as classify.js: Shopmobility is always shown
+        return True
     return any('changing_place' in k and v in OK for k, v in t.items())
 
 
